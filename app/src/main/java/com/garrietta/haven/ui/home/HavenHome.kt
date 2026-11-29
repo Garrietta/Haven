@@ -2,6 +2,7 @@ package com.garrietta.haven.ui.home
 
 import com.garrietta.haven.data.statusCardKey
 import com.garrietta.haven.ui.components.reportCardBounds
+import com.garrietta.haven.ui.components.hideWhenMorphSource
 import com.garrietta.haven.ui.components.reportCardColor
 import com.garrietta.haven.ui.components.reportCardShape
 import androidx.compose.ui.semantics.role
@@ -635,6 +636,9 @@ internal fun DeviceTile(
     Box(
         modifier
             .heightIn(min = TILE_ROW_HEIGHT).fillMaxHeight()
+            // Where the tile is, its outline and color, so its popup grows out of it and shrinks back into it.
+            .reportCardBounds(entity.entityId).reportCardShape(entity.entityId, shape).reportCardColor(entity.entityId, container)
+            .then(if (canCarry) Modifier.hideWhenMorphSource(entity.entityId) else Modifier)
             .onGloballyPositioned { if (canCarry) carry.place(entity.entityId, place.id, it.boundsInRoot()) }
             .graphicsLayer {
                 scaleX = scale
@@ -767,6 +771,8 @@ internal fun ThermostatTile(entity: HaEntity, actions: TileActions, modifier: Mo
     Row(
         modifier
             .height(124.dp)
+            .reportCardBounds(entity.entityId).reportCardShape(entity.entityId, leafCard(index)).reportCardColor(entity.entityId, container)
+            .hideWhenMorphSource(entity.entityId)
             .clip(leafCard(index))
             .background(container)
             .indication(interaction, androidx.compose.material3.ripple())

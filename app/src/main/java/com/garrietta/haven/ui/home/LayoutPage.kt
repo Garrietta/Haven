@@ -61,6 +61,8 @@ import com.garrietta.haven.data.layoutPlaces
 import com.garrietta.haven.data.peopleHome
 import com.garrietta.haven.ui.components.LocalWideLayout
 import com.garrietta.haven.ui.components.ScreenTitle
+import com.garrietta.haven.ui.components.hideWhenMorphSource
+import com.garrietta.haven.ui.components.reportCardBounds
 import com.garrietta.haven.ui.screens.CameraQuadrant
 import com.garrietta.haven.ui.theme.Corner
 import com.garrietta.haven.ui.components.isDarkBackdrop
@@ -349,7 +351,10 @@ private fun RowCard(
     val e = cell.entity
     when (val card = cell.card) {
         is LayoutCard.Thermostat -> com.garrietta.haven.ui.screens.ThermostatControl(
-            e, vm, Modifier.fillMaxWidth(), shapeIndex = index,
+            e, vm,
+            Modifier.fillMaxWidth()
+                .reportCardBounds(e.entityId).hideWhenMorphSource(e.entityId),
+            shapeIndex = index,
             onOpen = { navigate(Screen.EntityDetail(e.entityId)) }, onLongPress = { actions.options(e) },
         )
         is LayoutCard.Camera -> CameraQuadrant(vm, e.entityId, Modifier.fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(Corner.lg))

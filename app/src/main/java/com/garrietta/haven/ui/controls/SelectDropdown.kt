@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -47,9 +49,13 @@ fun SelectDropdown(
     val options = entity.attrList("options")?.mapNotNull { it as? String }.orEmpty()
     var expanded by remember { mutableStateOf(false) }
     val current = entity.state.takeIf { it in options }
+    // The list opens under the field at the field's width, as Home Assistant's does.
+    var fieldWidth by remember { mutableStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
     Box(modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .onSizeChanged { fieldWidth = it.width }
                 .background(container, MaterialTheme.shapes.large)
                 .clickable(enabled = options.isNotEmpty(), role = Role.DropdownList, onClickLabel = "Choose") { expanded = true }
                 .padding(horizontal = 16.dp),
@@ -62,7 +68,13 @@ fun SelectDropdown(
             )
             Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = content)
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.width(with(density) { fieldWidth.toDp() }),
+            offset = androidx.compose.ui.unit.DpOffset(0.dp, 4.dp),
+            shape = MaterialTheme.shapes.large,
+        ) {
             for (option in options) {
                 DropdownMenuItem(
                     text = { Text(option) },
