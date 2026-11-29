@@ -577,7 +577,16 @@ internal fun PlaceHeading(place: HomePlace, states: Map<String, HaEntity>, navig
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun DeviceTile(entity: HaEntity, place: HomePlace, actions: TileActions, modifier: Modifier, index: Int) {
+internal fun DeviceTile(
+    entity: HaEntity,
+    place: HomePlace,
+    actions: TileActions,
+    modifier: Modifier,
+    index: Int,
+    /** The dashboard's card for this tile: its actions and features are then Home Assistant's. */
+    spec: com.garrietta.haven.data.LayoutCard.Tile? = null,
+    onAction: ((com.garrietta.haven.data.HaAction) -> Unit)? = null,
+) {
     val vm = actions.vm
     val scheme = MaterialTheme.colorScheme
     val custom = rememberCardCustom(vm)
@@ -611,7 +620,16 @@ internal fun DeviceTile(entity: HaEntity, place: HomePlace, actions: TileActions
     val badge = com.garrietta.haven.ui.components.tileBadgePair(custom.tilePresets, custom.domainTilePresets, entity, isDark, scheme, accent)
     // A level slid across the tile, shown while the finger is down and sent on release.
     var sliding by remember { mutableStateOf<Float?>(null) }
-    val startLevel = slideLevel(entity)
+    val featured = spec != null && hasDrawnFeatures(spec.features)
+    // A tile with its own controls is not also slid across.
+    val startLevel = if (featured) null else slideLevel(entity)
+    val tapIt: () -> Unit = {
+        if (spec != null && onAction != null) onAction(com.garrietta.haven.data.tileTapAction(spec)) else actions.tap(entity)
+    }
+    val holdIt: () -> Unit = {
+        val hold = spec?.hold
+        if (hold != null && onAction != null && hold.action != "none") onAction(hold) else actions.options(entity)
+    }
     val canCarry = place.id != SHEET_PLACE
     val shape = leafCard(index)
     Box(
@@ -635,18 +653,18 @@ internal fun DeviceTile(entity: HaEntity, place: HomePlace, actions: TileActions
             .indication(interaction, androidx.compose.material3.ripple())
             .semantics(mergeDescendants = true) {
                 role = Role.Button
-                onClick(label = name) { actions.tap(entity); true }
-                onLongClick(label = "Options for $name") { actions.options(entity); true }
+                onClick(label = name) { tapIt(); true }
+                onLongClick(label = "Options for $name") { holdIt(); true }
             }
             .tileGestures(entity.entityId, interaction) {
                 TileHand(
                     tap = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        actions.tap(entity)
+                        tapIt()
                     },
                     hold = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        actions.options(entity)
+                        holdIt()
                     },
                     slide = startLevel?.let { level ->
                         TileSlide(
@@ -681,20 +699,32 @@ internal fun DeviceTile(entity: HaEntity, place: HomePlace, actions: TileActions
             }
         }
         // A 2×1 tile: half a row wide, one row tall; the badge beside the name and what it is doing.
-        val opens = tapToggles(entity)
-        Row(
-            // The arrow's corner keeps 30dp: enough room left for a whole word of the name on a phone.
-            Modifier.fillMaxSize().padding(start = 10.dp, end = if (opens) 30.dp else 12.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            DomainBadge(entity, entityIcon(custom.iconKeys, entity), accent, Modifier.size(36.dp), badgeOverride = badge)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleSmall, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(
-                    sliding?.let { if (it < 0.5f) "Off" else "${Math.round(it)}%" } ?: tileState(entity),
-                    style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        // A dashboard tile has no arrow (its tap and its icon do what the dashboard says) and may have controls under it.
+        val opens = spec == null && tapToggles(entity)
+        Column(Modifier.fillMaxSize().padding(start = 10.dp, end = if (opens) 30.dp else 12.dp, top = 10.dp, bottom = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val iconTap = spec?.let { com.garrietta.haven.data.tileIconTapAction(it) }
+                DomainBadge(
+                    entity, entityIcon(custom.iconKeys, entity), accent,
+                    Modifier.size(36.dp).then(
+                        if (iconTap != null && onAction != null) Modifier.clip(CircleShape).clickable(
+                            onClickLabel = if (iconTap.action == "toggle") "Toggle $name" else "Open $name", role = Role.Button,
+                        ) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onAction(iconTap) } else Modifier,
+                    ),
+                    badgeOverride = badge,
                 )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = MaterialTheme.typography.titleSmall, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        sliding?.let { if (it < 0.5f) "Off" else "${Math.round(it)}%" } ?: tileState(entity),
+                        style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (featured) {
+                Spacer(Modifier.height(10.dp))
+                TileFeatureStrip(entity, spec!!.features, vm, accent = if (active) colors.accent else scheme.primary, ink = ink)
             }
         }
         if (opens) {

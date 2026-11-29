@@ -83,10 +83,48 @@ data class LayoutPage(
     val hero: Boolean = false,
 )
 
+/**
+ * A dashboard action (`tap_action`, `icon_tap_action`, `hold_action`,
+ * `double_tap_action`): what Home Assistant does, and so what Haven does.
+ * [action] is Home Assistant's word for it: more-info, toggle, navigate,
+ * perform-action (or call-service), url, none.
+ */
+data class HaAction(
+    val action: String,
+    val navigationPath: String? = null,
+    /** "domain.service" for perform-action. */
+    val service: String? = null,
+    val data: Map<String, Any?> = emptyMap(),
+    /** Entities the action targets, when it names its own. */
+    val targetEntities: List<String> = emptyList(),
+    val url: String? = null,
+)
+
+/** A tile feature (`features:`): Home Assistant's control strip under a tile, drawn as Haven's. */
+data class TileFeature(
+    val type: String,
+    /** Choices the feature limits itself to (vacuum commands, alarm or HVAC modes), when it lists them. */
+    val options: List<String> = emptyList(),
+    /** "dropdown" or "icons", where the feature offers both. */
+    val style: String? = null,
+)
+
 /** One thing a section draws, in Haven's own components. */
 sealed class LayoutCard {
-    /** A device as a tile; [wide] when the dashboard gives it a whole row. */
-    data class Tile(val entity: String, val wide: Boolean = false) : LayoutCard()
+    /**
+     * A device as a tile; [wide] when the dashboard gives it a whole row.
+     * [features] are its controls; its actions are Home Assistant's, each
+     * null when the dashboard leaves it to the tile's default.
+     */
+    data class Tile(
+        val entity: String,
+        val wide: Boolean = false,
+        val features: List<TileFeature> = emptyList(),
+        val tap: HaAction? = null,
+        val iconTap: HaAction? = null,
+        val hold: HaAction? = null,
+        val doubleTap: HaAction? = null,
+    ) : LayoutCard()
     data class Camera(val entity: String) : LayoutCard()
     data class Thermostat(val entity: String) : LayoutCard()
     data class Weather(val entity: String) : LayoutCard()
@@ -243,9 +281,65 @@ private fun layoutCards(card: JSONObject, out: MutableList<LayoutCard>) {
         entity.startsWith("camera.") -> out += LayoutCard.Camera(entity)
         type == "thermostat" -> out += LayoutCard.Thermostat(entity)
         type == "sensor" -> out += LayoutCard.Reading(entity)
-        else -> out += LayoutCard.Tile(entity, wide)
+        else -> out += LayoutCard.Tile(
+            entity, wide,
+            features = tileFeatures(card),
+            tap = haAction(card.optJSONObject("tap_action")),
+            iconTap = haAction(card.optJSONObject("icon_tap_action")),
+            hold = haAction(card.optJSONObject("hold_action")),
+            doubleTap = haAction(card.optJSONObject("double_tap_action")),
+        )
     }
 }
+
+private fun jsonToMap(o: JSONObject?): Map<String, Any?> {
+    if (o == null) return emptyMap()
+    val out = LinkedHashMap<String, Any?>()
+    val keys = o.keys()
+    while (keys.hasNext()) { val k = keys.next(); out[k] = o.opt(k).takeUnless { it == JSONObject.NULL } }
+    return out
+}
+
+/** A card's action object as an [HaAction]; null when absent. */
+fun haAction(o: JSONObject?): HaAction? {
+    if (o == null) return null
+    val action = o.optString("action").ifEmpty { null } ?: return null
+    val target = o.optJSONObject("target")
+    val targets = when (val ids = target?.opt("entity_id") ?: o.optJSONObject("data")?.opt("entity_id") ?: o.optJSONObject("service_data")?.opt("entity_id")) {
+        is String -> listOf(ids)
+        is JSONArray -> strings(ids)
+        else -> emptyList()
+    }
+    return HaAction(
+        action = action,
+        navigationPath = o.optString("navigation_path").ifEmpty { null },
+        service = (o.optString("perform_action").ifEmpty { null } ?: o.optString("service").ifEmpty { null }),
+        data = jsonToMap(o.optJSONObject("data") ?: o.optJSONObject("service_data")).filterKeys { it != "entity_id" },
+        targetEntities = targets,
+        url = o.optString("url_path").ifEmpty { null },
+    )
+}
+
+private fun tileFeatures(card: JSONObject): List<TileFeature> {
+    val list = card.optJSONArray("features") ?: return emptyList()
+    return (0 until list.length()).mapNotNull { i ->
+        val f = list.optJSONObject(i) ?: return@mapNotNull null
+        val type = f.optString("type").ifEmpty { null } ?: return@mapNotNull null
+        val options = strings(f.optJSONArray("commands")) + strings(f.optJSONArray("modes")) + strings(f.optJSONArray("hvac_modes")) +
+            strings(f.optJSONArray("preset_modes")) + strings(f.optJSONArray("fan_modes")) + strings(f.optJSONArray("options"))
+        TileFeature(type, options, f.optString("style").ifEmpty { null })
+    }
+}
+
+/** Domains whose tile icon toggles by default in Home Assistant. */
+private val ICON_TOGGLES = setOf("light", "switch", "fan", "input_boolean", "automation", "siren", "humidifier", "cover", "media_player", "valve", "script", "scene", "button", "input_button", "lock")
+
+/** What a tile does when tapped, as Home Assistant's tile does: [Tile.tap], else its popup (more-info). */
+fun tileTapAction(tile: LayoutCard.Tile): HaAction = tile.tap ?: HaAction("more-info")
+
+/** What a tile's icon does when tapped: [Tile.iconTap], else toggling what can be toggled, else its popup. */
+fun tileIconTapAction(tile: LayoutCard.Tile): HaAction =
+    tile.iconTap ?: HaAction(if (tile.entity.substringBefore('.') in ICON_TOGGLES) "toggle" else "more-info")
 
 private fun strings(a: JSONArray?): List<String> = a?.let { (0 until it.length()).mapNotNull { i -> it.optString(i).ifEmpty { null } } }.orEmpty()
 
