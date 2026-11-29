@@ -1,5 +1,21 @@
 # Haven Changelog
 
+## 3.8: 2×1 tiles; pages half as tall (2026-11-29)
+
+**What you will see**
+
+- Device tiles are 2×1, as in Home Assistant: half a row wide and one row tall, with the badge beside the name and what the device is doing. Pages need about half the scrolling they did; Home's devices fit on about one screen of the phone.
+- Everything a tile did, it still does: a tap switches a light or plug, the arrow at its end opens its popup, sliding across sets a light's brightness or a fan's speed, and press and hold opens its options or picks it up to move.
+- The thermostat keeps its larger tile with the temperature in large type and − and +.
+- Held upright unfolded (or on a wider screen), Home puts three or four tiles to a row instead of stretching two.
+- Group headings sit a little closer to their tiles.
+
+**Underneath**
+
+- `DeviceTile` is a `Row` (36dp badge, name and state, a 32×48dp arrow target that leaves the name 30dp so a word is not broken on the cover screen) at `TILE_ROW_HEIGHT` (64dp) minimum; rows still take their tallest tile's height. The same tile serves Home, the status sheets and the layout popups.
+- `tileColumns(widthDp)` (tested) sets the single-pane column count; the two-pane layout keeps its 180dp rule.
+- versionCode 5.
+
 ## 3.7: The same pages as the Retro Home dashboard (2026-11-29)
 
 **What you will see**

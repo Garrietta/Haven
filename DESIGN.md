@@ -250,7 +250,7 @@ These numbers were tuned on the phone, a round at a time. Do not change one with
 | `holdToReorder`, `columnReorderRow` | A reorderable row (`ReorderList.kt`): hold it anywhere and drag. It lifts, the rows it passes step aside, and the order is written once, on release. TalkBack gets Move up and Move down. Never arrow buttons. |
 | `tileGestures`, `TileCarry` | The touch on a Home tile: tap, slide, hold, or hold and carry (`TileGestures.kt`). |
 | `ColorTempTrack` | Warm to cool, painted in the light it gives, with a handle where the lamp sits. |
-| Tiles (`DeviceTile` in `HavenHome.kt`) | A leaf card in its family's container, badge top-left, the corner arrow top-right where a tap switches it, name and state below. A row of tiles takes its tallest tile's height, so a name on two lines grows the row instead of clipping the state. |
+| Tiles (`DeviceTile` in `HavenHome.kt`) | A 2×1 tile: half a row wide and one row tall (`TILE_ROW_HEIGHT`, 64dp), a leaf card in its family's container, the badge on the left, the name and what it is doing beside it, the arrow at its end where a tap switches it. A row of tiles takes its tallest tile's height, so a name on two lines grows the row instead of clipping the state. The thermostat's tile is the one larger tile: two wide and two rows tall, because it holds a control. |
 
 ## Layout
 
@@ -271,7 +271,7 @@ Home answers "is everything all right" before it offers anything to press, and t
 
 **Only what is in use.** A leftover is left out everywhere on Home (tiles, the status deck, readings, cameras): an entity Home Assistant restored from a setup that no longer loads, or one that has not answered for a week. A TV that is simply off tonight stays.
 
-**Tiles.** Only what a person controls is a tile. A device's settings (a camera's detection switches, a vacuum's child lock, an opener's buzzer), its readings, its buttons and what Home Assistant marks as configuration, diagnostics or hidden stay on the device's own page. A device that reaches Home Assistant twice is one tile: a plug exposed as a light keeps the light, a device with two entries of the same name and model (a TV through two integrations) is one device, and a vacuum or thermostat is one per device. Unfolded, the overview takes the left pane and the groups the right, with as many tile columns as keep a tile at least 180dp wide. The rules are pure functions in `data/HomeLayout.kt`, tested in `HomeLayoutTest`; `ui/home/HavenHome.kt` only draws them.
+**Tiles.** Only what a person controls is a tile. A device's settings (a camera's detection switches, a vacuum's child lock, an opener's buzzer), its readings, its buttons and what Home Assistant marks as configuration, diagnostics or hidden stay on the device's own page. A device that reaches Home Assistant twice is one tile: a plug exposed as a light keeps the light, a device with two entries of the same name and model (a TV through two integrations) is one device, and a vacuum or thermostat is one per device. Unfolded, the overview takes the left pane and the groups the right, with as many tile columns as keep a tile at least 180dp wide; in one column (a phone, or an unfolded phone held upright) as many as keep a tile at least 170dp wide, two to four (`tileColumns`). The rules are pure functions in `data/HomeLayout.kt`, tested in `HomeLayoutTest`; `ui/home/HavenHome.kt` only draws them.
 
 ### The front door's live view, at home and away
 

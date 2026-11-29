@@ -238,6 +238,7 @@ fun HavenHome(vm: HavenViewModel, navigate: (Screen) -> Unit) {
             }
         }
     } else {
+        val columns = tileColumns(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 112.dp)) {
             item(key = "header") {
                 HomeHeader(weather, people, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp))
@@ -255,7 +256,7 @@ fun HavenHome(vm: HavenViewModel, navigate: (Screen) -> Unit) {
                     CameraCarousel(vm, cameraIds)
                 }
             }
-            places(places, states, columns = 2, actions = actions, navigate = navigate, horizontal = 16.dp)
+            places(places, states, columns = columns, actions = actions, navigate = navigate, horizontal = 16.dp)
         }
     }
 
@@ -498,7 +499,7 @@ private fun LazyListScope.places(
 ) {
     for (place in places) {
         item(key = "place-" + place.id) {
-            PlaceHeading(place, states, navigate, actions.nameOf, Modifier.padding(horizontal = horizontal + 4.dp).padding(top = 24.dp, bottom = 10.dp))
+            PlaceHeading(place, states, navigate, actions.nameOf, Modifier.padding(horizontal = horizontal + 4.dp).padding(top = 20.dp, bottom = 8.dp))
         }
         // Rows of tiles; a wide tile takes a row of its own.
         val rows = mutableListOf<List<String>>()
@@ -612,7 +613,7 @@ private fun DeviceTile(entity: HaEntity, place: HomePlace, actions: TileActions,
     val shape = leafCard(index)
     Box(
         modifier
-            .heightIn(min = 124.dp).fillMaxHeight()
+            .heightIn(min = TILE_ROW_HEIGHT).fillMaxHeight()
             .onGloballyPositioned { if (canCarry) carry.place(entity.entityId, place.id, it.boundsInRoot()) }
             .graphicsLayer {
                 scaleX = scale
@@ -676,9 +677,16 @@ private fun DeviceTile(entity: HaEntity, place: HomePlace, actions: TileActions,
                 Box(Modifier.fillMaxHeight().fillMaxWidth(level / 100f).background(StateFamily.Light.colors(isDark).accent.copy(alpha = 0.35f)))
             }
         }
-        Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            DomainBadge(entity, entityIcon(custom.iconKeys, entity), accent, Modifier.size(42.dp), badgeOverride = badge)
-            Column {
+        // A 2×1 tile: half a row wide, one row tall; the badge beside the name and what it is doing.
+        val opens = tapToggles(entity)
+        Row(
+            // The arrow's corner keeps 30dp: enough room left for a whole word of the name on a phone.
+            Modifier.fillMaxSize().padding(start = 10.dp, end = if (opens) 30.dp else 12.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DomainBadge(entity, entityIcon(custom.iconKeys, entity), accent, Modifier.size(36.dp), badgeOverride = badge)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleSmall, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     sliding?.let { if (it < 0.5f) "Off" else "${Math.round(it)}%" } ?: tileState(entity),
@@ -686,12 +694,11 @@ private fun DeviceTile(entity: HaEntity, place: HomePlace, actions: TileActions,
                 )
             }
         }
-        if (tapToggles(entity)) {
+        if (opens) {
             Box(
                 Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(40.dp)
+                    .align(Alignment.CenterEnd)
+                    .size(width = 32.dp, height = 48.dp)
                     .clip(CircleShape)
                     .clickable(onClickLabel = "Open $name", role = Role.Button) { actions.open(entity) }
                     .semantics { contentDescription = "Open $name" },
@@ -834,7 +841,7 @@ internal fun LayoutSections(
         val place = com.garrietta.haven.data.layoutPlace(page.path, section, states, tileOrder = tileOrder, include = include)
         if (place == null && cameras.isEmpty()) continue
         val heading = place ?: HomePlace(com.garrietta.haven.data.layoutPlaceId(page.path, section.title), section.title, null, emptyList())
-        PlaceHeading(heading, states, navigate, nameOf, Modifier.padding(horizontal = 4.dp).padding(top = if (first) 4.dp else 24.dp, bottom = 10.dp))
+        PlaceHeading(heading, states, navigate, nameOf, Modifier.padding(horizontal = 4.dp).padding(top = if (first) 4.dp else 20.dp, bottom = 8.dp))
         first = false
         for (row in cameras.chunked(columns.coerceAtMost(2))) {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -893,6 +900,12 @@ fun LayoutPagePopupScreen(vm: HavenViewModel, path: String, navigate: (Screen) -
         }
     }
 }
+
+/** Tile columns for a page [widthDp] wide: as many as keep a 2×1 tile at least 170dp wide, two to four. */
+internal fun tileColumns(widthDp: Int): Int = ((widthDp - 32 + 8) / (170 + 8)).coerceIn(2, 4)
+
+/** A tile's height: one row. Two tiles share a row, so a tile is 2×1 in Home Assistant's terms. */
+internal val TILE_ROW_HEIGHT = 64.dp
 
 /** The place a status card's sheet gives its tiles: they cannot be carried there. */
 private const val SHEET_PLACE = "sheet"
