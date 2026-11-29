@@ -25,11 +25,13 @@ media3 = "1.6.1"
 # Networking and data
 okhttp = "4.12.0"
 snakeyaml = "2.2"
-# GetStream's maintained libwebrtc build (same org.webrtc.* API as
-# upstream). org.webrtc:google-webrtc no longer resolves from Maven
-# Central; if this fork stops resolving, the fallback is
-# io.github.webrtc-sdk:android (same namespace).
-webrtc = "1.3.10"
+# LiveKit's maintained libwebrtc build (io.github.webrtc-sdk:android,
+# the same org.webrtc.* API as upstream), M150. GetStream's
+# stream-webrtc-android 1.3.10 (its newest) crashed natively a few seconds
+# into the Ring doorbell's stream: a null depacketizer in the video
+# receiver on an unsignalled redundancy stream. Camera transports were
+# tested against this version; bump it with a camera pass.
+webrtc = "150.7871.04"
 
 # Tests
 junit = "4.13.2"
@@ -67,7 +69,7 @@ media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "medi
 # 401 token renewal as every other REST call).
 media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "media3" }
 snakeyaml = { group = "org.yaml", name = "snakeyaml", version.ref = "snakeyaml" }
-webrtc = { group = "io.getstream", name = "stream-webrtc-android", version.ref = "webrtc" }
+webrtc = { group = "io.github.webrtc-sdk", name = "android", version.ref = "webrtc" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 org-json = { group = "org.json", name = "json", version.ref = "org-json" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
