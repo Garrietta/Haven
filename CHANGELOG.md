@@ -1,5 +1,19 @@
 # Haven Changelog
 
+## 3.13: The doorbell's live view no longer crashes Haven (2026-11-29)
+
+**What you will see**
+
+- Opening the front door camera live no longer closes Haven a few seconds in. (The bug report from 15:26 today shows the same native crash five times since Nov 28, every time a couple of seconds after the doorbell's picture started.)
+- If a camera's live view ever does crash Haven twice on one build, the next tries use HLS, or say live is unavailable, instead of crashing again.
+
+**Underneath**
+
+- The crash: a null pointer in the shipped WebRTC build's video receiver (`rtp_video_stream_receiver2.cc`, the depacketizer lookup), reached from `WebRtcVideoChannel`'s unsignalled-SSRC path ("another unsignalled ssrc packet arrived shortly after the creation of an unsignalled ssrc stream") and its RED/FEC recovered-packet handling: Ring's media server starts a second, unannounced redundancy stream a few seconds into playback. Located by disassembling `libjingle_peerconnection_so.so` (BuildId 95dd82a22fc11dbb) around the tombstone's frames.
+- `withoutRedundancyCodecs` (pure, `RedundancyCodecsTest`) removes RTX, RED, ULPFEC and FlexFEC from every media section of Haven's offer, so no camera is asked for those streams; NACK still recovers lost packets in-stream.
+- `WebRtcCrashGuard` keeps an attempt in flight until the picture has played for `STABLE_PLAYBACK_MS` (15 s) instead of ending it at the first frame, so a crash early in playback counts toward switching WebRTC off for the build.
+- versionCode 10.
+
 ## 3.12: Popups grow out of their tiles again; controls on a tile get their own taps (2026-11-29)
 
 **What you will see**
