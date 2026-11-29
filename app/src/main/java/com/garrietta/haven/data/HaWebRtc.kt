@@ -114,11 +114,12 @@ class HaWebRtcSession(
             if (!firstFrame) {
                 firstFrame = true
                 main.post {
-                    if (!closed) {
-                        WebRtcCrashGuard.attemptEnded(appContext)
-                        onFirstFrame()
-                    }
+                    if (!closed) onFirstFrame()
                 }
+                // The attempt is not over at the first frame: this WebRTC build has crashed natively a
+                // few seconds into playback (an unsignalled redundancy stream), so the guard keeps
+                // watching until the picture has played for a while.
+                main.postDelayed({ WebRtcCrashGuard.attemptEnded(appContext) }, STABLE_PLAYBACK_MS)
             }
             renderer.onFrame(frame)
         }
@@ -174,7 +175,9 @@ class HaWebRtcSession(
         connection.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, recvOnly)
 
         connection.createOffer(object : SimpleSdp() {
-            override fun onCreateSuccess(desc: SessionDescription) {
+            override fun onCreateSuccess(created: SessionDescription) {
+                // Offer no redundancy codecs, so the camera sends none (see withoutRedundancyCodecs).
+                val desc = SessionDescription(created.type, withoutRedundancyCodecs(created.description))
                 connection.setLocalDescription(object : SimpleSdp() {
                     override fun onSetSuccess() {
                         main.post { if (!candidatesUpfront) sendOfferIfReady() }
@@ -378,6 +381,56 @@ object WebRtcEngine {
  * open over HLS (still far faster than the MJPEG proxy). A new app
  * version re-enables it.
  */
+/** How long a picture plays before a WebRTC attempt counts as having worked. */
+const val STABLE_PLAYBACK_MS = 15_000L
+
+/** Codecs that only carry redundancy for another: retransmission, RED and forward error correction. */
+private val REDUNDANCY_CODECS = setOf("rtx", "red", "ulpfec", "flexfec-03")
+
+private val RTPMAP = Regex("""^a=rtpmap:(\d+) ([^/]+)/""")
+private val PER_PAYLOAD = Regex("""^a=(rtpmap|fmtp|rtcp-fb):(\d+) """)
+
+/**
+ * [sdp] with the redundancy codecs (RTX, RED, ULPFEC, FlexFEC) taken out
+ * of every media section: their payload types off the m= line, and their
+ * rtpmap, fmtp and rtcp-fb lines removed. The WebRTC build Haven ships
+ * crashes (a null depacketizer in the video receiver) when a camera sends
+ * such a stream on an SSRC it did not announce, as the Ring doorbell's
+ * media server does a few seconds into playback; a camera that is not
+ * offered them does not send them. Lost packets are still asked for again
+ * (NACK) and come back in the stream itself. Pure, unit tested.
+ */
+fun withoutRedundancyCodecs(sdp: String): String {
+    val eol = if (sdp.contains("\r\n")) "\r\n" else "\n"
+    val lines = sdp.split(eol)
+    // Media sections, each starting at its m= line (the session part first).
+    val sections = mutableListOf<MutableList<String>>()
+    var current = mutableListOf<String>()
+    for (line in lines) {
+        if (line.startsWith("m=") && current.isNotEmpty()) { sections += current; current = mutableListOf() }
+        current += line
+    }
+    sections += current
+    val out = mutableListOf<String>()
+    for (section in sections) {
+        val drop = section.mapNotNull { line ->
+            RTPMAP.find(line)?.let { m -> m.groupValues[1].takeIf { m.groupValues[2].lowercase() in REDUNDANCY_CODECS } }
+        }.toSet()
+        if (drop.isEmpty()) { out += section; continue }
+        for (line in section) {
+            when {
+                line.startsWith("m=") -> {
+                    val parts = line.split(" ")
+                    out += (parts.take(3) + parts.drop(3).filter { it !in drop }).joinToString(" ")
+                }
+                PER_PAYLOAD.find(line)?.groupValues?.get(2)?.let { it in drop } == true -> Unit
+                else -> out += line
+            }
+        }
+    }
+    return out.joinToString(eol)
+}
+
 object WebRtcCrashGuard {
     // A new name drops the counts kept under the earlier rule, which took
     // any process end mid-attempt for a crash.
