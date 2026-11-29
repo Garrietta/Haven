@@ -149,6 +149,10 @@ private fun cellsOf(section: LayoutSection, states: Map<String, HaEntity>): List
             is LayoutCard.Camera -> states[card.entity]?.let { if (seen.add(it.entityId)) out += Cell.Row("camera:" + it.entityId, card, it) }
             is LayoutCard.Thermostat -> states[card.entity]?.let { if (seen.add(it.entityId)) out += Cell.Row("thermostat:" + it.entityId, card, it) }
             is LayoutCard.Weather -> states[card.entity]?.let { out += Cell.Row("weather:" + it.entityId, card, it) }
+            is LayoutCard.Tv -> states[card.tv]?.let { tv ->
+                listOfNotNull(card.tv, card.source, card.player).forEach { seen += it }
+                out += Cell.Row("tv:" + card.tv, card, tv)
+            }
         }
     }
     return out
@@ -359,6 +363,7 @@ private fun RowCard(
         )
         is LayoutCard.Camera -> CameraQuadrant(vm, e.entityId, Modifier.fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(Corner.lg))
         is LayoutCard.Weather -> com.garrietta.haven.ui.screens.WeatherCard(e, dark, onOpen = { navigate(Screen.EntityDetail(e.entityId)) })
+        is LayoutCard.Tv -> TvCard(vm, card, navigate, index)
         is LayoutCard.Tile ->
             if (isWideTile(e)) ThermostatTile(e, actions, Modifier.fillMaxWidth(), index)
             else Row(Modifier.height(IntrinsicSize.Min)) {

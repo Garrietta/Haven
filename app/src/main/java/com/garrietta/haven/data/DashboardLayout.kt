@@ -134,6 +134,22 @@ sealed class LayoutCard {
     data class Filtered(val entities: List<String>, val states: Set<String>) : LayoutCard()
     /** An automations card: the automations it lists, as tiles. */
     data class Automations(val filter: AutomationFilter) : LayoutCard()
+    /**
+     * The TV card (custom:retro-tv-card): the TV ([tv]: power, volume), its input ([source]),
+     * the streaming stick ([player]: screenshot, playback; [remote]: back and home) and what is
+     * playing ([title], [app], [playback]). The screenshot shows while the input is [playerSource].
+     */
+    data class Tv(
+        val tv: String,
+        val name: String? = null,
+        val source: String? = null,
+        val player: String? = null,
+        val remote: String? = null,
+        val title: String? = null,
+        val app: String? = null,
+        val playback: String? = null,
+        val playerSource: String = "Fire TV Stick 4K",
+    ) : LayoutCard()
 }
 
 data class DashboardLayout(val pages: List<LayoutPage>, val names: Map<String, String> = emptyMap()) {
@@ -257,6 +273,13 @@ private fun layoutCards(card: JSONObject, out: MutableList<LayoutCard>) {
     val columns = card.optJSONObject("grid_options")?.opt("columns")
     val wide = columns == "full" || (columns as? Number)?.toInt()?.let { it >= 12 } == true
     when {
+        type == "custom:retro-tv-card" -> card.optString("tv").takeIf { it.contains('.') }?.let { tv ->
+            fun opt(k: String) = card.optString(k).ifEmpty { null }
+            out += LayoutCard.Tv(
+                tv = tv, name = opt("name"), source = opt("source"), player = opt("player"), remote = opt("remote"),
+                title = opt("title"), app = opt("app"), playback = opt("playback"), playerSource = opt("player_source") ?: "Fire TV Stick 4K",
+            )
+        }
         type == "custom:retro-automations-card" -> {
             strings(card.optJSONArray("entities")).forEach { out += LayoutCard.Tile(it) }
             automationFilter(card)?.let { out += LayoutCard.Automations(it) }
@@ -360,6 +383,10 @@ private fun collectEntities(card: JSONObject, out: MutableList<String>, showWhen
         if (id.isNullOrEmpty() || !id.contains('.')) return
         if (id.substringBefore('.') in NOT_TILES) return
         out += id
+    }
+    if (type == "custom:retro-tv-card") {
+        for (k in listOf("tv", "source", "player")) add(card.optString(k).ifEmpty { null })
+        return
     }
     if (type == "entity-filter") {
         val states = card.optJSONArray("state_filter")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).ifEmpty { null } }.toSet() }

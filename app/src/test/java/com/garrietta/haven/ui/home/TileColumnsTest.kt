@@ -19,4 +19,12 @@ class TileColumnsTest {
         assertEquals(2, layoutSectionColumns(884))
         assertEquals(3, layoutSectionColumns(1280))
     }
+
+    @Test
+    fun theStickScreenshotShowsOnlyOnItsInput() {
+        org.junit.Assert.assertTrue(tvShowsPlayer("on", "Fire TV Stick 4K", "idle", "Fire TV Stick 4K"))
+        org.junit.Assert.assertFalse(tvShowsPlayer("on", "PS5", "idle", "Fire TV Stick 4K"))
+        org.junit.Assert.assertFalse(tvShowsPlayer("off", "Fire TV Stick 4K", "idle", "Fire TV Stick 4K"))
+        org.junit.Assert.assertFalse(tvShowsPlayer("on", "Fire TV Stick 4K", "off", "Fire TV Stick 4K"))
+    }
 }
