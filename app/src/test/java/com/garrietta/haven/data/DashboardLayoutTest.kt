@@ -1,0 +1,204 @@
+package com.garrietta.haven.data
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DashboardLayoutTest {
+
+    /** The shape of the household's Retro Home dashboard: chrome cards, labels, tiles, combined cards, a filter. */
+    private val config = JSONObject(
+        """
+        {"views": [
+          {"path": "home", "title": "Home", "type": "sections", "sections": [
+            {"type": "grid", "cards": [
+              {"type": "custom:retro-nav-card", "items": [{"name": "Home", "path": "/retro/home"}]},
+              {"type": "custom:retro-hero-card", "weather": "weather.forecast_home",
+               "readouts": [{"entity": "climate.thermostat"}], "chips": [{"entity": "cover.garage"}]}
+            ]},
+            {"type": "grid", "cards": [
+              {"type": "custom:retro-label-card", "title": "Living Room", "count": {"entities": ["light.lamp"]}},
+              {"type": "tile", "entity": "light.lamp", "name": "Lamp"},
+              {"type": "custom:retro-combo-card", "cards": [
+                {"type": "tile", "entity": "media_player.tv"},
+                {"type": "tile", "entity": "select.tv_source"}
+              ]}
+            ]},
+            {"type": "grid", "cards": [
+              {"type": "custom:retro-label-card", "title": "Greenhouse"},
+              {"type": "custom:retro-combo-card", "cards": [
+                {"type": "tile", "entity": "sensor.gh_temp"},
+                {"type": "tile", "entity": "sensor.gh_humidity"}
+              ]},
+              {"type": "tile", "entity": "switch.heater"}
+            ]},
+            {"type": "grid", "cards": [
+              {"type": "custom:retro-label-card", "title": "Security"},
+              {"type": "tile", "entity": "cover.garage"},
+              {"type": "picture-entity", "entity": "camera.front_door"}
+            ]}
+          ]},
+          {"path": "house", "title": "House", "type": "sections", "sections": [
+            {"type": "grid", "cards": [
+              {"type": "custom:retro-label-card", "title": "Updates"},
+              {"type": "entity-filter", "entities": ["update.a", "update.b"], "state_filter": ["on"],
+               "card": {"type": "entities"}}
+            ]},
+            {"type": "grid", "cards": [
+              {"type": "custom:retro-label-card", "title": "Feedback"},
+              {"type": "custom:retro-automations-card", "mode": "log"}
+            ]}
+          ]},
+          {"path": "automations", "title": "Automations", "type": "sections", "sections": [
+            {"type": "grid", "cards": [
+              {"type": "custom:retro-label-card", "title": "Feedback"},
+              {"type": "custom:retro-automations-card", "mode": "log"}
+            ]},
+            {"type": "grid", "cards": [
+              {"type": "custom:retro-label-card", "title": "Garage"},
+              {"type": "custom:retro-automations-card", "match": ["Garage"]}
+            ]},
+            {"type": "grid", "cards": [
+              {"type": "custom:retro-label-card", "title": "Other"},
+              {"type": "custom:retro-automations-card", "rest": true, "exclude": ["Garage"]}
+            ]}
+          ]},
+          {"path": "garden", "title": "Garden", "type": "sections", "sections": [
+            {"type": "grid", "cards": [{"type": "custom:retro-label-card", "title": "Beds"}, {"type": "tile", "entity": "switch.heater"}]}
+          ]},
+          {"title": "No path", "cards": [{"type": "tile", "entity": "light.x"}]}
+        ]}
+        """.trimIndent(),
+    )
+
+    private fun e(id: String, state: String = "on", vararg attrs: Pair<String, Any?>) = id to HaEntity(id, state, mapOf(*attrs))
+
+    private val states = mapOf(
+        e("light.lamp"), e("media_player.tv", "off"), e("select.tv_source", "PS5"),
+        e("sensor.gh_temp", "71", "device_class" to "temperature", "unit_of_measurement" to "°F"),
+        e("sensor.gh_humidity", "60", "device_class" to "humidity", "unit_of_measurement" to "%"),
+        e("switch.heater", "off"), e("cover.garage", "closed", "device_class" to "garage"),
+        e("camera.front_door", "idle"), e("update.a", "on"), e("update.b", "off"),
+        e("automation.b", "on", "friendly_name" to "Garage · open at 10 PM"),
+        e("automation.a", "off", "friendly_name" to "Garage · left open alert"),
+        e("automation.c", "on", "friendly_name" to "Front Door Snapshot Update"),
+    )
+
+    @Test
+    fun pagesAndSectionsFollowTheDashboard() {
+        val layout = parseDashboardLayout(config)
+        assertEquals(listOf("home", "house", "automations", "garden"), layout.pages.map { it.path })
+        val home = layout.page(LAYOUT_HOME)!!
+        // The nav + hero section carries no devices of its own and is left out.
+        assertEquals(listOf("Living Room", "Greenhouse", "Security"), home.sections.map { it.title })
+        assertEquals(listOf("light.lamp", "media_player.tv", "select.tv_source"), home.sections[0].entityIds)
+    }
+
+    @Test
+    fun aSectionOfOnlyChromeIsLeftOut() {
+        val house = parseDashboardLayout(config).page(LAYOUT_HOUSE)!!
+        assertEquals(listOf("Updates"), house.sections.map { it.title })
+    }
+
+    @Test
+    fun anEntityFilterShowsOnlyInItsStates() {
+        val updates = parseDashboardLayout(config).page(LAYOUT_HOUSE)!!.sections.single()
+        assertEquals(listOf("update.a"), updates.visibleIds(states))
+    }
+
+    @Test
+    fun placesPutReadingsInTheHeadingAndLeaveCamerasOut() {
+        val home = parseDashboardLayout(config).page(LAYOUT_HOME)!!
+        val places = layoutPlaces(home, states)
+        val greenhouse = places.first { it.name == "Greenhouse" }
+        assertEquals(listOf("switch.heater"), greenhouse.entityIds)
+        assertEquals(listOf("sensor.gh_temp", "sensor.gh_humidity"), greenhouse.readingIds)
+        assertEquals(listOf("cover.garage"), places.first { it.name == "Security" }.entityIds)
+        assertEquals(listOf("camera.front_door"), layoutCameras(home, states))
+    }
+
+    @Test
+    fun missingDevicesAndHiddenTilesDrop() {
+        val home = parseDashboardLayout(config).page(LAYOUT_HOME)!!
+        val places = layoutPlaces(home, states - "select.tv_source", shownOnHome = { it.entityId != "light.lamp" })
+        assertEquals(listOf("media_player.tv"), places.first { it.name == "Living Room" }.entityIds)
+    }
+
+    @Test
+    fun aDraggedOrderIsKept() {
+        val home = parseDashboardLayout(config).page(LAYOUT_HOME)!!
+        val id = layoutPlaceId("home", "Living Room")
+        val places = layoutPlaces(home, states, tileOrder = mapOf(id to listOf("select.tv_source", "light.lamp")))
+        assertEquals(listOf("select.tv_source", "light.lamp", "media_player.tv"), places.first { it.id == id }.entityIds)
+    }
+
+    @Test
+    fun readingsComeOnePerSection() {
+        val home = parseDashboardLayout(config).page(LAYOUT_HOME)!!
+        val readings = layoutReadings(home, states)
+        assertEquals(1, readings.size)
+        assertEquals("Greenhouse", readings[0].name)
+        assertEquals("sensor.gh_temp", readings[0].temperature?.entityId)
+        assertEquals("sensor.gh_humidity", readings[0].humidity?.entityId)
+    }
+
+    @Test
+    fun wideTilesTakeARowOfTheirOwn() {
+        val s = mapOf(e("light.a"), e("climate.t", "heat"), e("light.b"), e("light.c"))
+        assertEquals(listOf(listOf("light.a"), listOf("climate.t"), listOf("light.b", "light.c")), tileRows(listOf("light.a", "climate.t", "light.b", "light.c"), s, 2))
+    }
+
+    @Test
+    fun houseCardSaysWhatWantsALook() {
+        val layout = parseDashboardLayout(config)
+        val house = layoutStatusCards(layout, states).single { it.pagePath == LAYOUT_HOUSE }
+        assertEquals("1 update", house.value)
+        val low = layoutStatusCards(layout, states + e("sensor.batt", "12", "device_class" to "battery")).single { it.pagePath == LAYOUT_HOUSE }
+        assertEquals("1 update", low.value) // the battery is not on the House page, so it does not count
+        assertTrue(layoutStatusCards(null, states).isEmpty())
+    }
+
+    @Test
+    fun automationsCardsListAutomationsByName() {
+        val autos = parseDashboardLayout(config).page("automations")!!
+        // The feedback log lists none, so its section is left out.
+        assertEquals(listOf("Garage", "Other"), autos.sections.map { it.title })
+        assertEquals(listOf("automation.a", "automation.b"), autos.sections[0].visibleIds(states))
+        assertEquals(listOf("automation.c"), autos.sections[1].visibleIds(states))
+    }
+
+    @Test
+    fun everyOtherPageGetsACard() {
+        val cards = layoutStatusCards(parseDashboardLayout(config), states)
+        // Home has places of its own; every other page, including one added later, has a card.
+        assertEquals(listOf("house", "automations", "garden"), cards.map { it.pagePath })
+        assertTrue(cards.all { it.kind == StatusKind.Page })
+        assertEquals("Garden", cards.last().title)
+        assertEquals("1 off", cards.single { it.pagePath == "automations" }.value)
+        assertEquals("status:page:garden", statusCardKey(cards.last()))
+    }
+
+    @Test
+    fun tilesKeepTheDashboardsNamesButNotTheHerosOrNavs() {
+        val names = parseDashboardLayout(config).names
+        assertEquals("Lamp", names["light.lamp"])
+        // The hero's readout and chip labels are not tile names.
+        assertNull(names["climate.thermostat"])
+    }
+
+    @Test
+    fun aGroupsNameAndItsSeparatorComeOffATilesName() {
+        assertEquals("Open at 10 PM", shortName("Garage · open at 10 PM", "Garage"))
+        assertEquals("Heater", shortName("Greenhouse Heater", "Greenhouse"))
+        assertEquals("Front Door Snapshot Update", shortName("Front Door Snapshot Update", "Other"))
+        assertEquals("Garage", shortName("Garage", "Garage"))
+    }
+
+    @Test
+    fun badJsonIsNoLayout() {
+        assertNull(parseDashboardLayout("not json"))
+        assertNull(parseDashboardLayout(null as String?))
+    }
+}

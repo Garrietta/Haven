@@ -1351,6 +1351,29 @@ class HaClient(
         }
         refreshRegistries()
         refreshLovelace()
+        // The household's layout dashboard: fetched now and again whenever it is saved.
+        subscribe(
+            type = "subscribe_events",
+            build = { it.put("event_type", "lovelace_updated") },
+            onEvent = { event ->
+                val path = event.optJSONObject("data")?.optString("url_path")
+                if (path == LAYOUT_DASHBOARD_PATH) refreshLayoutDashboard()
+            },
+        )
+        refreshLayoutDashboard()
+    }
+
+    private val _layoutDashboard = MutableStateFlow<JSONObject?>(null)
+
+    /** The raw config of the dashboard Haven takes its layout from ([LAYOUT_DASHBOARD_PATH]), once fetched. */
+    val layoutDashboard: StateFlow<JSONObject?> = _layoutDashboard.asStateFlow()
+
+    /** Fetches the layout dashboard; a refusal (no such dashboard) leaves what was held. */
+    fun refreshLayoutDashboard() {
+        sendCommand(ConfigCommands.LOVE_LACE_GET, build = { it.put("url_path", LAYOUT_DASHBOARD_PATH) }, onResult = { msg ->
+            if (msg.optBoolean("success", false)) msg.optJSONObject("result")?.let { _layoutDashboard.value = it }
+            else Log.i(TAG, "layout dashboard '$LAYOUT_DASHBOARD_PATH' not available: ${msg.optJSONObject("error")?.optString("message")}")
+        })
     }
 
     private var registryRefreshJob: Job? = null

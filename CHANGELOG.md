@@ -1,5 +1,29 @@
 # Haven Changelog
 
+## 3.7: The same pages as the Retro Home dashboard (2026-11-29)
+
+**What you will see**
+
+- Every page shows the same devices, in the same sections, as the Retro Home dashboard in Home Assistant. Haven reads that dashboard, so a change made there (or in its editor) shows in Haven too; how things look is still Haven's.
+- **Home**: Climate, Living Room (the lamps, the Vizio TV and its Source), Outdoor Lights (the permanent lights, their scene and music mode), Security (the garage door; the front door camera in the carousel), Greenhouse (its temperature and humidity in the heading; heater, fan, sprinklers) and Vacuum.
+- Every other page of the dashboard has a card on Home's status deck that opens it as a popup, like Climate and Security; a page added to the dashboard later gets its card by itself.
+  - **Rooms**: Living Room, Bedroom, Greenhouse, Garage, Front Door, Outside, each with its cameras and devices.
+  - **House**: the vacuum and its battery, the shopping list, every battery, the Pi's CPU, memory and disk, and updates only while there are some. Its card says when a battery is low or an update is waiting.
+  - **Automations**: every automation in the dashboard's groups (Lighting, Garage, Upkeep, Greenhouse, Other), each a tile that turns it on or off.
+- **Climate**: the thermostat, the Indoors and Greenhouse readings (and the predicted greenhouse temperature), then the Humidifier with its night light and the Greenhouse controls (heater, fan, sprinklers and the greenhouse automations).
+- **Security**: the four cameras, the garage door, the doorbell's motion detection and the floodlight.
+- Anything taken off, added or reordered in Edit stays as you arranged it; tiles dragged into a new order keep it.
+- Without the Retro Home dashboard (or before it has ever loaded) every page works as before.
+
+**Underneath**
+
+- `data/DashboardLayout.kt` (pure, `DashboardLayoutTest`): `parseDashboardLayout` turns a `lovelace/config` result into pages (views by path) and sections (titled by their first label card), collecting entities through combined cards, stacks, conditional cards and entity filters (whose `state_filter` becomes `LayoutSection.showWhen`); navigation, hero, label and automations cards carry none, and weather is left to Haven's own header. `layoutPlaces` / `layoutPlace` make Home's groups (temperature and humidity readings go to the heading, cameras to the carousel), `layoutReadings` the Climate cards, `layoutStatusCards` a card for every page but Home, Climate and Security (`PAGES_WITH_PLACES`), an automations card becomes an `AutomationFilter` (its `match` / `rest` / `exclude` alias prefixes, resolved against the states), `tileRows` the rows of tiles.
+- `HaClient.refreshLayoutDashboard` fetches `lovelace/config` for `LAYOUT_DASHBOARD_PATH` ("retro") after every sign-in and again on `lovelace_updated` for that dashboard. `vm.dashboardLayout` parses it and caches the raw JSON (`SettingsStore.layoutDashboardJson`) so a cold start lays pages out before the socket is up.
+- The layout only supplies defaults: `PageCuration` still applies to Security's and Climate's sections, `isShownOnHome` to Home's tiles, and `homeTileOrder` (keyed `layout:<page>:<section>`) to tile order.
+- `LayoutSections` (in `HavenHome.kt`, reusing `PlaceHeading`, `DeviceTile`, `ThermostatTile`, `CameraQuadrant`) draws a page's sections; `LayoutPagePopupScreen` is a page's popup (`Screen.LayoutPagePopup(path)`). Page cards are `StatusKind.Page` with `StatusCard.pagePath`, keyed `status:page:<path>` (Rooms an Arch badge, House a Pentagon, any other a Pill).
+- `RealHomeScreenshotTest` reads an optional `dashboard.json` beside its snapshot and shoots the Rooms, House and Automations popups.
+- versionCode 4.
+
 ## 3.6: The thermostat panel again; cameras that spare the battery and really try for live (2026-11-28)
 
 **What you will see**

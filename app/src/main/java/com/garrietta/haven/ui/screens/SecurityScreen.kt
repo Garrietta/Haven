@@ -154,15 +154,20 @@ private fun securityPage(vm: HavenViewModel): SecurityPage {
     // Each section shows what Home Assistant has, arranged by hand
     // (PageCuration): taken off, added to and put in order in Edit.
     val exists: (String) -> Boolean = { states[it] != null }
-    val cameraDefaults = vm.securityCameraIds(states)
+    // With the household's layout dashboard, each section starts from its Security page.
+    val layout by vm.dashboardLayout.collectAsState()
+    val layoutPage = layout?.page(com.garrietta.haven.data.LAYOUT_SECURITY)
+    val cameraDefaults = layoutPage?.let { com.garrietta.haven.data.layoutCameras(it, states) } ?: vm.securityCameraIds(states)
     val cameraIds = curated(cameraDefaults, vm.curation(SECURITY_CAMERAS), exists)
     val deviceInfo by vm.deviceInfo.collectAsState()
     val deviceNames = deviceInfo.mapValues { it.value.name }
     val cameras = securityCameras(cameraIds, states, entityDevices, nameOf, deviceNames)
     val loose = looseDetectionSwitches(cameraIds, states, entityDevices, deviceNames)
-    val detectionDefaults = (cameras.flatMap { it.switches } + loose).map { it.entityId }.distinct()
+    val detectionDefaults = layoutPage?.let { com.garrietta.haven.data.layoutIds(it, states, "switch", "input_boolean", "light") }
+        ?: (cameras.flatMap { it.switches } + loose).map { it.entityId }.distinct()
     val detectionIds = curated(detectionDefaults, vm.curation(SECURITY_DETECTION), exists)
-    val doorDefaults = securityDoorIds(states)
+    val doorDefaults = layoutPage?.let { com.garrietta.haven.data.layoutIds(it, states, "cover", "lock", "binary_sensor", "valve") }
+        ?: securityDoorIds(states)
     val doorIds = curated(doorDefaults, vm.curation(SECURITY_DOORS), exists)
     return SecurityPage(states, nameOf, cameraDefaults, cameraIds, cameras, loose, detectionDefaults, detectionIds, doorDefaults, doorIds)
 }

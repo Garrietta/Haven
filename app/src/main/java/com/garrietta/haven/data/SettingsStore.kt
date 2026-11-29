@@ -225,6 +225,11 @@ class SettingsStore(context: Context) {
      * Manage sheet lists every stored id so a stale one can be removed.
      */
     /** How a tab's section has been arranged by hand (see [PageCuration]); stored per section key. */
+    /** The last layout dashboard config fetched (raw JSON), so a cold start lays pages out before connecting. */
+    var layoutDashboardJson: String?
+        get() = prefs.getString("layout_dashboard_json", null)
+        set(value) = prefs.edit().putString("layout_dashboard_json", value).apply()
+
     fun pageCuration(section: String): PageCuration = PageCuration.fromJson(prefs.getString("page_curation_$section", null))
 
     fun setPageCuration(section: String, curation: PageCuration) {

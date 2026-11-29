@@ -140,6 +140,8 @@ private class ClimatePage(
     val byKey: Map<String, ClimateReading>,
     val readings: List<ClimateReading>,
     val weather: HaEntity?,
+    /** The layout dashboard's Climate page, whose other devices (humidifier, greenhouse controls) follow the readings. */
+    val layoutPage: com.garrietta.haven.data.LayoutPage? = null,
 ) {
     val indoor get() = readings.filterNot { it.outdoor }
     val outdoor get() = readings.filter { it.outdoor }
@@ -158,12 +160,17 @@ private fun climatePage(vm: HavenViewModel): ClimatePage {
     // Both sections show what Home Assistant has, arranged by hand
     // (PageCuration): taken off, added to and put in order in Edit.
     val exists: (String) -> Boolean = { states[it] != null }
-    val thermostatDefaults = climateThermostats(states).map { it.entityId }
+    // With the household's layout dashboard, the page starts from its Climate page.
+    val layout by vm.dashboardLayout.collectAsState()
+    val layoutPage = layout?.page(com.garrietta.haven.data.LAYOUT_CLIMATE)
+    val thermostatDefaults = layoutPage?.let { com.garrietta.haven.data.layoutIds(it, states, "climate") }?.takeIf { it.isNotEmpty() }
+        ?: climateThermostats(states).map { it.entityId }
     val thermostats = curated(thermostatDefaults, vm.curation(CLIMATE_THERMOSTATS), exists).mapNotNull(states::get)
-    val found = climateReadings(
-        states, entityDevices, deviceInfo.mapValues { it.value.name }, entityAreas, auxiliary, areaNames,
-        serviceDevices = deviceInfo.filterValues { it.service }.keys,
-    )
+    val found = layoutPage?.let { com.garrietta.haven.data.layoutReadings(it, states, entityAreas) }?.takeIf { it.isNotEmpty() }
+        ?: climateReadings(
+            states, entityDevices, deviceInfo.mapValues { it.value.name }, entityAreas, auxiliary, areaNames,
+            serviceDevices = deviceInfo.filterValues { it.service }.keys,
+        )
     val readingCuration = vm.curation(CLIMATE_READINGS)
     val covered = found.flatMap { listOfNotNull(it.temperature?.entityId, it.humidity?.entityId) }.toSet()
     val byKey = found.associateBy { it.key } +
@@ -173,6 +180,7 @@ private fun climatePage(vm: HavenViewModel): ClimatePage {
     return ClimatePage(
         states, nameOf, areaNames, thermostatDefaults, thermostats, readingDefaults, byKey, readings,
         weather = states.values.firstOrNull { it.domain == "weather" },
+        layoutPage = layoutPage,
     )
 }
 
@@ -266,6 +274,13 @@ private fun ClimateBody(vm: HavenViewModel, page: ClimatePage, navigate: (Screen
             Spacer(Modifier.height(8.dp))
         }
         ReadingRows(page.outdoor, columns, vm, page.areaNames, dark, navigate)
+    }
+    // The page's other devices, in its own sections: the humidifier, the greenhouse controls.
+    page.layoutPage?.let { layoutPage ->
+        Spacer(Modifier.height(12.dp))
+        com.garrietta.haven.ui.home.LayoutSections(vm, layoutPage, navigate, columns = if (wide) 3 else 2) {
+            it.domain !in setOf("climate", "sensor", "weather", "camera")
+        }
     }
 }
 

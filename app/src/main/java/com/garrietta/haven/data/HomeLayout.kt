@@ -350,10 +350,16 @@ private fun activeWord(e: HaEntity): String = when (e.domain) {
 }
 
 /** The status cards across the top of Home. */
-enum class StatusKind { Climate, Security, Lights, Garage, Greenhouse, Vacuum, Media }
+enum class StatusKind { Climate, Security, Lights, Garage, Greenhouse, Vacuum, Media, Page }
 
 /** The key a status card reports its place under, so a popup opened from it grows out of it. */
 fun statusCardKey(kind: StatusKind): String = "status:" + kind.name.lowercase()
+
+/** A card's key: its kind's, or for a layout page's card, the page's. */
+fun statusCardKey(card: StatusCard): String = card.pagePath?.let(::pageCardKey) ?: statusCardKey(card.kind)
+
+/** The key a layout page's status card reports its place under. */
+fun pageCardKey(path: String): String = "status:page:$path"
 
 /** One status card: what it is about, its headline value, a line under it, its color, and what it covers. */
 data class StatusCard(
@@ -362,6 +368,8 @@ data class StatusCard(
     val value: String,
     val family: StateFamily,
     val entityIds: List<String>,
+    /** For a [StatusKind.Page] card, the layout page it opens. */
+    val pagePath: String? = null,
 )
 
 /**
@@ -474,8 +482,10 @@ private fun entranceOpenWord(e: HaEntity): String = when {
 
 /** "Greenhouse Heater" in the greenhouse is the "Heater". */
 fun shortName(name: String, place: String): String {
-    val trimmed = name.replace(Regex("^" + Regex.escape(place) + "\\s+", RegexOption.IGNORE_CASE), "")
-    return trimmed.ifBlank { name }
+    // "Greenhouse Heater" → "Heater"; "Garage · open at 10 PM" → "Open at 10 PM".
+    val trimmed = name.replace(Regex("^" + Regex.escape(place) + "(\\s*[·:–-])?\\s+", RegexOption.IGNORE_CASE), "")
+    if (trimmed.isBlank()) return name
+    return if (trimmed == name) name else trimmed.replaceFirstChar { it.uppercaseChar() }
 }
 
 /**

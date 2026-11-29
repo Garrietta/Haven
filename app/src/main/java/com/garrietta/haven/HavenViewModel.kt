@@ -126,6 +126,8 @@ sealed class Screen {
     /** The Climate and Security pages as popups, opened from Home's status cards rather than switching tab. */
     data object ClimatePopup : Screen()
     data object SecurityPopup : Screen()
+    /** A page of the household layout (Rooms, House, Automations, any added later) as a popup over Home. */
+    data class LayoutPagePopup(val path: String) : Screen()
     /** A camera's recorded clips. */
     data class CameraClips(val entityId: String) : Screen()
     /** Home Assistant's dashboards, and their editor, from Settings. */
@@ -523,6 +525,24 @@ class HavenViewModel(application: Application) : AndroidViewModel(application) {
     val entityDevices = client.entityDevices
     val auxiliaryEntities = client.auxiliaryEntities
     val deviceInfo = client.deviceInfo
+
+    /**
+     * The household's page layout from its layout dashboard ([com.garrietta.haven.data.LAYOUT_DASHBOARD_PATH]):
+     * which devices Home, Rooms, Climate, Security and House show, in what sections.
+     * Null when that dashboard does not exist; pages then use their own rules.
+     */
+    val dashboardLayout: kotlinx.coroutines.flow.StateFlow<com.garrietta.haven.data.DashboardLayout?> = run {
+        val cached = com.garrietta.haven.data.parseDashboardLayout(settingsStore.layoutDashboardJson)
+        client.layoutDashboard
+            .map { json ->
+                if (json == null) cached
+                else {
+                    settingsStore.layoutDashboardJson = json.toString()
+                    com.garrietta.haven.data.parseDashboardLayout(json)
+                }
+            }
+            .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, cached)
+    }
 
     /**
      * Visual-fidelity round §6: one entity's state as its own flow,

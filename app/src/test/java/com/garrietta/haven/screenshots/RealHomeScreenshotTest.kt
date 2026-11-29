@@ -34,6 +34,9 @@ import java.io.File
  *   states.json     Home Assistant's /api/states, as served
  *   registry.json   {"entityDevices": {entity: device}, "devices": {id:
  *                   {"name", "model", "service"}}, "auxiliary": [entity]}
+ *   dashboard.json  optional: the layout dashboard's lovelace/config
+ *                   result, which then lays out Home, Rooms, Climate,
+ *                   Security and House
  *
  * The pages are drawn in a window as tall as they are, so one image shows
  * a whole page. PNGs land beside the others, prefixed `real_`.
@@ -62,7 +65,10 @@ class RealHomeScreenshotTest {
             }
         }
         val auxiliary = registry.optJSONArray("auxiliary")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty()
-        val vm = HavenViewModel(ApplicationProvider.getApplicationContext<Application>())
+        // The layout is read from the cache when the ViewModel starts, so it goes in first.
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        com.garrietta.haven.data.SettingsStore(app).layoutDashboardJson = File(dir, "dashboard.json").takeIf { it.isFile }?.readText()
+        val vm = HavenViewModel(app)
         vm.settingsStore.themeMode = if (dark) "dark" else "light"
         vm.settingsStore.colorStyleKey = style
         vm.client.restoreCachedStates(states, emptyList(), emptyMap(), entityDevices, devices, auxiliary)
@@ -94,6 +100,33 @@ class RealHomeScreenshotTest {
     @Test fun real_climate_light() = shoot("real_climate_light", TALL, realHome(dark = false)) { tapTab("Climate") }
 
     @Test fun real_security_light() = shoot("real_security_light", TALL, realHome(dark = false)) { tapTab("Security") }
+
+    /**
+     * A layout page's popup (Rooms, House, Automations) drawn on its own.
+     * Reaching it by scrolling the status deck would wait for the UI to go
+     * idle, which never happens; the popup's body is the same either way.
+     */
+    private fun shootPage(name: String, path: String) {
+        val vm = realHome(dark = false)
+        RuntimeEnvironment.setQualifiers(TALL)
+        compose.mainClock.autoAdvance = false
+        compose.activityRule.scenario.recreate()
+        compose.setContent {
+            com.garrietta.haven.ui.theme.HavenTheme(darkTheme = false) {
+                androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+                    com.garrietta.haven.ui.home.LayoutPagePopupScreen(vm, path) {}
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.onAllNodes(isRoot()).onLast().captureRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    @Test fun real_rooms_popup() = shootPage("real_rooms_popup", "rooms")
+
+    @Test fun real_house_popup() = shootPage("real_house_popup", "house")
+
+    @Test fun real_automations_popup() = shootPage("real_automations_popup", "automations")
 
     @Test fun real_home_unfolded() = shoot("real_home_unfolded", "w884dp-h1500dp-xhdpi", realHome(dark = false))
 

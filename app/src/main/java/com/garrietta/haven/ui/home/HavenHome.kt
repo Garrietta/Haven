@@ -55,6 +55,10 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.Weekend
+import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -159,8 +163,16 @@ fun HavenHome(vm: HavenViewModel, navigate: (Screen) -> Unit) {
     // leaves out leftovers: what has not answered for a week.
     val now = System.currentTimeMillis()
     val tileOrder = vm.settingsStore.homeTileOrder()
-    val places = remember(states, entityDevices, deviceInfo, auxiliary, lightOverrides, tileOrder) {
-        homeGroups(
+    // With the household's layout dashboard, Home shows its Home page's
+    // sections and devices; without one, devices grouped by what they are.
+    val layout by vm.dashboardLayout.collectAsState()
+    val homePage = layout?.page(com.garrietta.haven.data.LAYOUT_HOME)
+    val places = remember(states, entityDevices, deviceInfo, auxiliary, lightOverrides, tileOrder, homePage) {
+        if (homePage != null) com.garrietta.haven.data.layoutPlaces(
+            homePage, states,
+            shownOnHome = { com.garrietta.haven.data.isShownOnHome(it, lightOverrides) },
+            tileOrder = tileOrder,
+        ) else homeGroups(
             states, entityDevices,
             deviceInfo.mapValues { (_, d) -> DeviceFacts(d.name, d.model, d.service) },
             auxiliary,
@@ -169,9 +181,10 @@ fun HavenHome(vm: HavenViewModel, navigate: (Screen) -> Unit) {
             tileOrder = tileOrder,
         )
     }
-    val nameOf = com.garrietta.haven.ui.screens.rememberEntityNamer(vm)
-    val status = remember(states, places, nameOf) { homeStatus(states, places, now, nameOf) }
-    val cameraIds = curated(vm.securityCameraIds(states), vm.curation(SECURITY_CAMERAS)) { id ->
+    val nameOf = rememberLayoutNamer(vm, if (homePage != null) layout?.names.orEmpty() else emptyMap())
+    val status = remember(states, places, nameOf, layout) { homeStatus(states, places, now, nameOf) + com.garrietta.haven.data.layoutStatusCards(layout, states) }
+    val cameraIds = if (homePage != null) com.garrietta.haven.data.layoutCameras(homePage, states)
+    else curated(vm.securityCameraIds(states), vm.curation(SECURITY_CAMERAS)) { id ->
         states[id]?.let { !isLeftover(it, now) } == true
     }
     val weather = states.values.firstOrNull { it.domain == "weather" }
@@ -191,6 +204,7 @@ fun HavenHome(vm: HavenViewModel, navigate: (Screen) -> Unit) {
             StatusKind.Greenhouse -> navigate(Screen.GreenhousePanel)
             StatusKind.Vacuum -> navigate(Screen.VacuumPanel)
             StatusKind.Lights, StatusKind.Media -> sheet = card.kind
+            StatusKind.Page -> card.pagePath?.let { navigate(Screen.LayoutPagePopup(it)) }
         }
     }
     val carry = remember { TileCarry() }
@@ -354,7 +368,7 @@ private fun HomeHeader(weather: HaEntity?, people: List<String>, modifier: Modif
 
 // ---- The status deck ----
 
-private fun statusIcon(kind: StatusKind): ImageVector = when (kind) {
+private fun statusIcon(card: StatusCard): ImageVector = when (card.kind) {
     StatusKind.Climate -> Icons.Rounded.Thermostat
     StatusKind.Security -> Icons.Rounded.Security
     StatusKind.Lights -> Icons.Rounded.Lightbulb
@@ -362,6 +376,12 @@ private fun statusIcon(kind: StatusKind): ImageVector = when (kind) {
     StatusKind.Greenhouse -> Icons.Rounded.Grass
     StatusKind.Vacuum -> Icons.Rounded.CleaningServices
     StatusKind.Media -> Icons.Rounded.Tv
+    StatusKind.Page -> when (card.pagePath) {
+        com.garrietta.haven.data.LAYOUT_ROOMS -> Icons.Rounded.Weekend
+        com.garrietta.haven.data.LAYOUT_HOUSE -> Icons.Rounded.Handyman
+        "automations" -> Icons.Rounded.SmartToy
+        else -> Icons.Rounded.Dashboard
+    }
 }
 
 @Composable
@@ -370,7 +390,7 @@ private fun StatusRow(cards: List<StatusCard>, onCard: (StatusCard) -> Unit) {
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(cards, key = { it.kind }) { card -> StatusCardView(card, Modifier.width(136.dp)) { onCard(card) } }
+        items(cards, key = { statusCardKey(it) }) { card -> StatusCardView(card, Modifier.width(136.dp)) { onCard(card) } }
     }
 }
 
@@ -397,7 +417,7 @@ private fun StatusCardView(card: StatusCard, modifier: Modifier, onClick: () -> 
     val colors = card.family.colors(isDark)
     val container by animateColorAsState(colors.container, label = "statusContainer")
     val ink = colors.onContainer
-    val key = statusCardKey(card.kind)
+    val key = statusCardKey(card)
     Column(
         modifier
             .height(124.dp)
@@ -412,10 +432,10 @@ private fun StatusCardView(card: StatusCard, modifier: Modifier, onClick: () -> 
     ) {
         // A badge is a shape, never a box: each kind of card wears its own.
         Box(
-            Modifier.size(40.dp).clip(statusBadgeShape(card.kind)).background(colors.accent),
+            Modifier.size(40.dp).clip(statusBadgeShape(card)).background(colors.accent),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(statusIcon(card.kind), contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(22.dp))
+            Icon(statusIcon(card), contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(22.dp))
         }
         Column {
             Text(card.title, style = MaterialTheme.typography.labelMedium, color = ink.copy(alpha = 0.8f), maxLines = 1)
@@ -427,8 +447,8 @@ private fun StatusCardView(card: StatusCard, modifier: Modifier, onClick: () -> 
 /** Each kind of status card's badge, one of Material's expressive shapes. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun statusBadgeShape(kind: StatusKind): androidx.compose.ui.graphics.Shape {
-    val polygon = when (kind) {
+private fun statusBadgeShape(card: StatusCard): androidx.compose.ui.graphics.Shape {
+    val polygon = when (card.kind) {
         StatusKind.Climate -> androidx.compose.material3.MaterialShapes.Cookie9Sided
         StatusKind.Security -> androidx.compose.material3.MaterialShapes.Gem
         StatusKind.Lights -> androidx.compose.material3.MaterialShapes.Sunny
@@ -436,6 +456,12 @@ private fun statusBadgeShape(kind: StatusKind): androidx.compose.ui.graphics.Sha
         StatusKind.Greenhouse -> androidx.compose.material3.MaterialShapes.Clover4Leaf
         StatusKind.Vacuum -> androidx.compose.material3.MaterialShapes.Circle
         StatusKind.Media -> androidx.compose.material3.MaterialShapes.Cookie4Sided
+        // A page's card: Rooms an arch, House a pentagon, any other page a pill.
+        StatusKind.Page -> when (card.pagePath) {
+            com.garrietta.haven.data.LAYOUT_ROOMS -> androidx.compose.material3.MaterialShapes.Arch
+            com.garrietta.haven.data.LAYOUT_HOUSE -> androidx.compose.material3.MaterialShapes.Pentagon
+            else -> androidx.compose.material3.MaterialShapes.Pill
+        }
     }
     return polygon.toShape()
 }
@@ -777,6 +803,93 @@ private fun CategorySheet(
                     if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
+        }
+    }
+}
+
+/**
+ * A layout page's sections as Home draws its groups: each section's
+ * heading (with its readings and what is on), its cameras, then its
+ * devices as tiles, [columns] to a row. Used by the Rooms and House
+ * popups and for the Climate page's controls. [include] narrows which
+ * devices are drawn; a section left with nothing is skipped.
+ */
+@Composable
+internal fun LayoutSections(
+    vm: HavenViewModel,
+    page: com.garrietta.haven.data.LayoutPage,
+    navigate: (Screen) -> Unit,
+    columns: Int,
+    include: (HaEntity) -> Boolean = { true },
+) {
+    val states by vm.states.collectAsState()
+    val layout by vm.dashboardLayout.collectAsState()
+    val nameOf = rememberLayoutNamer(vm, layout?.names.orEmpty())
+    val carry = remember { TileCarry() }
+    val actions = TileActions(vm, navigate, nameOf, carry)
+    val tileOrder = vm.settingsStore.homeTileOrder()
+    var first = true
+    for (section in page.sections) {
+        val cameras = com.garrietta.haven.data.sectionCameras(section, states).filter { id -> states[id]?.let(include) == true }
+        val place = com.garrietta.haven.data.layoutPlace(page.path, section, states, tileOrder = tileOrder, include = include)
+        if (place == null && cameras.isEmpty()) continue
+        val heading = place ?: HomePlace(com.garrietta.haven.data.layoutPlaceId(page.path, section.title), section.title, null, emptyList())
+        PlaceHeading(heading, states, navigate, nameOf, Modifier.padding(horizontal = 4.dp).padding(top = if (first) 4.dp else 24.dp, bottom = 10.dp))
+        first = false
+        for (row in cameras.chunked(columns.coerceAtMost(2))) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (id in row) CameraQuadrant(vm, id, Modifier.weight(1f).aspectRatio(16f / 9f), RoundedCornerShape(Corner.lg))
+            }
+        }
+        if (place == null) continue
+        val rows = com.garrietta.haven.data.tileRows(place.entityIds, states, columns)
+        rows.forEachIndexed { r, row ->
+            Row(
+                Modifier.zIndex(if (actions.carry.carried in row) 1f else 0f)
+                    .padding(bottom = 8.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for ((c, id) in row.withIndex()) {
+                    val entity = states[id] ?: continue
+                    if (isWideTile(entity)) ThermostatTile(entity, actions, Modifier.weight(1f), r * columns + c)
+                    else DeviceTile(entity, place, actions, Modifier.weight(1f), r * columns + c)
+                }
+                val wide = row.size == 1 && states[row[0]]?.let(::isWideTile) == true
+                if (!wide) repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/**
+ * Names for tiles laid out by the dashboard: a name given in Haven first,
+ * then the name the dashboard gives the tile, then Haven's own.
+ */
+@Composable
+internal fun rememberLayoutNamer(vm: HavenViewModel, names: Map<String, String>): (HaEntity) -> String {
+    val base = com.garrietta.haven.ui.screens.rememberEntityNamer(vm)
+    val custom = com.garrietta.haven.ui.screens.rememberCardCustom(vm)
+    return remember(base, custom, names) {
+        { e -> custom.titles[e.entityId]?.trim()?.takeIf { it.isNotEmpty() } ?: names[e.entityId] ?: base(e) }
+    }
+}
+
+/** A layout page as a popup over Home (Rooms, House, Automations, …): its title, then its sections. */
+@Composable
+fun LayoutPagePopupScreen(vm: HavenViewModel, path: String, navigate: (Screen) -> Unit) {
+    val layout by vm.dashboardLayout.collectAsState()
+    val page = layout?.page(path)
+    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        com.garrietta.haven.ui.screens.PagePopupHeader(page?.title ?: path.replaceFirstChar { it.uppercase() })
+        Spacer(Modifier.height(12.dp))
+        if (page == null) {
+            Text(
+                "This page comes from the Retro Home dashboard in Home Assistant, which Haven could not read.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            LayoutSections(vm, page, navigate, columns = 2)
         }
     }
 }

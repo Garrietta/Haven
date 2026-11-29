@@ -321,6 +321,7 @@ private fun detailEntityId(screen: Screen): String = when (screen) {
     is Screen.GreenhousePanel -> "automation.greenhouse_brain"
     Screen.ClimatePopup -> com.garrietta.haven.data.statusCardKey(com.garrietta.haven.data.StatusKind.Climate)
     Screen.SecurityPopup -> com.garrietta.haven.data.statusCardKey(com.garrietta.haven.data.StatusKind.Security)
+    is Screen.LayoutPagePopup -> com.garrietta.haven.data.pageCardKey(screen.path)
     else -> ""
 }
 
@@ -412,7 +413,7 @@ fun HavenApp(vm: HavenViewModel) {
             is Screen.EntityDetail,
             is Screen.VacuumPanel, is Screen.MediaPanel,
             is Screen.SecurityPanel, is Screen.GreenhousePanel,
-            is Screen.UpdatesPanel, is Screen.ClimatePopup, is Screen.SecurityPopup -> current
+            is Screen.UpdatesPanel, is Screen.ClimatePopup, is Screen.SecurityPopup, is Screen.LayoutPagePopup -> current
             else -> null
         }
         val cardBounds = remember { mutableStateMapOf<String, Rect>() }
@@ -1491,7 +1492,7 @@ fun HavenApp(vm: HavenViewModel) {
                     is Screen.EntityDetail,
                     is Screen.VacuumPanel, is Screen.MediaPanel,
                     is Screen.SecurityPanel, is Screen.GreenhousePanel,
-                    is Screen.UpdatesPanel, is Screen.ClimatePopup, is Screen.SecurityPopup ->
+                    is Screen.UpdatesPanel, is Screen.ClimatePopup, is Screen.SecurityPopup, is Screen.LayoutPagePopup ->
                         backstack.getOrNull(backstack.lastIndex - 1) ?: Screen.Today
                     else -> current
                 }
@@ -1728,7 +1729,7 @@ fun HavenApp(vm: HavenViewModel) {
                 val detailFromPanel = detailPrev is Screen.EntityDetail ||
                     detailPrev is Screen.VacuumPanel || detailPrev is Screen.MediaPanel ||
                     detailPrev is Screen.SecurityPanel || detailPrev is Screen.GreenhousePanel ||
-                    detailPrev is Screen.UpdatesPanel || detailPrev is Screen.ClimatePopup || detailPrev is Screen.SecurityPopup
+                    detailPrev is Screen.UpdatesPanel || detailPrev is Screen.ClimatePopup || detailPrev is Screen.SecurityPopup || detailPrev is Screen.LayoutPagePopup
                 // The morph source is the rect captured at open,
                 // NOT the live map: once the base page lays out
                 // (item 4's instant base below), its cards
@@ -2024,6 +2025,7 @@ private fun ScreenContent(
         is Screen.UpdatesPanel -> UpdatesPanelScreen(vm, goBack)
         Screen.ClimatePopup -> com.garrietta.haven.ui.screens.ClimatePopupScreen(vm, navigate)
         Screen.SecurityPopup -> com.garrietta.haven.ui.screens.SecurityPopupScreen(vm, navigate)
+        is Screen.LayoutPagePopup -> com.garrietta.haven.ui.home.LayoutPagePopupScreen(vm, screen.path, navigate)
         is Screen.CameraClips -> CameraClipsScreen(vm, screen.entityId, goBack)
         is Screen.AreaDetail -> AreaDetailScreen(vm, screen.areaId, goBack, navigate)
         Screen.DashboardEdit -> DashboardEditScreen(vm, goBack)
