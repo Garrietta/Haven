@@ -1,5 +1,16 @@
 # Haven Changelog
 
+## 3.11: Updates found even when GitHub is limiting requests (2026-11-29)
+
+**What you will see**
+
+- Checking for updates no longer fails with "GitHub answered 403". GitHub's API allows 60 unsigned requests an hour for each home connection, shared by everything on it; when that is used up, Haven reads the test build from the release's page on github.com instead and offers it the same way (without its notes).
+
+**Underneath**
+
+- `checkForUpdate` falls back to `releases/expanded_assets/test-build` on a 403 or 429; `parseTestBuildAssets` takes the build number from the APK's file name (`haven-build-<run>.apk`). Tested in `AppUpdateTest`.
+- versionCode 8.
+
 ## 3.10: Tiles do what Home Assistant's tiles do (2026-11-29)
 
 **What you will see**

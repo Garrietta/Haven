@@ -45,4 +45,16 @@ class AppUpdateTest {
         assertNull(parseTestBuild(JSONObject("""{"name": "Test build 3", "body": "", "assets": []}""")))
         assertEquals(176, testBuildNumber("", "Test build 176"))
     }
+
+    @Test
+    fun theReleasePageGivesTheBuildWhenTheApiRefuses() {
+        val html = """<li><a href="/Garrietta/Haven/releases/download/test-build/haven-build-171.apk" rel="nofollow">
+            <span>haven-build-171.apk</span></a></li>
+            <li><a href="/Garrietta/Haven/archive/refs/tags/test-build.zip">Source code</a></li>"""
+        val update = parseTestBuildAssets(html, "Garrietta/Haven")!!
+        org.junit.Assert.assertEquals(171, update.build)
+        org.junit.Assert.assertEquals("https://github.com/Garrietta/Haven/releases/download/test-build/haven-build-171.apk", update.apkUrl)
+        org.junit.Assert.assertTrue(isNewer(update, 170))
+        org.junit.Assert.assertNull(parseTestBuildAssets("<p>no files</p>", "Garrietta/Haven"))
+    }
 }

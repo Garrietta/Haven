@@ -13,6 +13,12 @@ import java.util.concurrent.TimeUnit
  * "Build: <run number>" line in its notes. This app knows its own run
  * number (BuildConfig.BUILD_NUMBER), so a higher number is newer. The
  * repository is public, so no sign-in is needed to read it.
+ *
+ * GitHub's API allows 60 unsigned requests an hour for each network
+ * address, shared by everything on the home's connection. When it refuses
+ * (403 or 429), the release's asset list is read from github.com instead,
+ * which is not counted against that allowance; the APK's file name
+ * (haven-build-<run number>.apk) says which build it is.
  */
 
 const val TEST_BUILD_TAG = "test-build"
@@ -60,6 +66,25 @@ fun parseTestBuild(release: JSONObject): AppUpdate? {
     )
 }
 
+/**
+ * The test build from the release's asset list on github.com (the page
+ * the release shows its files on): the APK named haven-build-<number>.apk.
+ * Null when the page lists no such file.
+ */
+fun parseTestBuildAssets(html: String, repo: String): AppUpdate? {
+    val match = Regex("""/${Regex.escape(repo)}/releases/download/${Regex.escape(TEST_BUILD_TAG)}/([^"/]*?(\d+)[^"/]*\.apk)""").find(html) ?: return null
+    val build = match.groupValues[2].toIntOrNull() ?: return null
+    return AppUpdate(
+        build = build,
+        title = "Test build $build",
+        notes = "",
+        apkUrl = "https://github.com" + match.value,
+        apkSize = 0L,
+        pageUrl = "https://github.com/$repo/releases/tag/$TEST_BUILD_TAG",
+        publishedAt = "",
+    )
+}
+
 /** Whether [update] is newer than the build installed. A local build (0) is never offered its own number. */
 fun isNewer(update: AppUpdate, installedBuild: Int): Boolean = update.build > installedBuild
 
@@ -84,6 +109,8 @@ suspend fun checkForUpdate(repo: String, installedBuild: Int): UpdateCheck = wit
                     if (isNewer(update, installedBuild)) UpdateCheck.Available(update) else UpdateCheck.Current(update)
                 }
                 404 -> UpdateCheck.NoBuilds
+                // The API's hourly allowance for this network is used up: read the release's page instead.
+                403, 429 -> checkFromReleasePage(repo, installedBuild)
                 else -> UpdateCheck.Failed("GitHub answered ${response.code}.")
             }
         }
@@ -91,5 +118,23 @@ suspend fun checkForUpdate(repo: String, installedBuild: Int): UpdateCheck = wit
         throw e
     } catch (e: Exception) {
         UpdateCheck.Failed(e.message ?: "Could not reach GitHub.")
+    }
+}
+
+private fun checkFromReleasePage(repo: String, installedBuild: Int): UpdateCheck {
+    val request = Request.Builder()
+        .url("https://github.com/$repo/releases/expanded_assets/$TEST_BUILD_TAG")
+        .header("User-Agent", "Haven-Android")
+        .build()
+    return client.newCall(request).execute().use { response ->
+        when (response.code) {
+            200 -> {
+                val update = response.body?.string()?.let { parseTestBuildAssets(it, repo) }
+                    ?: return@use UpdateCheck.NoBuilds
+                if (isNewer(update, installedBuild)) UpdateCheck.Available(update) else UpdateCheck.Current(update)
+            }
+            404 -> UpdateCheck.NoBuilds
+            else -> UpdateCheck.Failed("GitHub is limiting requests from this network right now. Try again in a few minutes.")
+        }
     }
 }
