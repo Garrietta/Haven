@@ -52,6 +52,8 @@ internal fun Modifier.tileGestures(key: Any, interaction: MutableInteractionSour
             val press = PressInteraction.Press(down.position)
             interaction.tryEmit(press)
             var released = false
+            // A control inside the tile (a dropdown, a slider, the corner arrow) that took the tap.
+            var takenByControl = false
             var sliding = false
             var travelled = Offset.Zero
             // Until the hold: a release is a tap, a sideways move on a tile
@@ -61,6 +63,7 @@ internal fun Modifier.tileGestures(key: Any, interaction: MutableInteractionSour
                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull true
                     if (!change.pressed) {
                         released = true
+                        takenByControl = change.isConsumed
                         return@withTimeoutOrNull true
                     }
                     travelled += change.positionChange()
@@ -75,7 +78,8 @@ internal fun Modifier.tileGestures(key: Any, interaction: MutableInteractionSour
             when {
                 released -> {
                     interaction.tryEmit(PressInteraction.Release(press))
-                    h.tap()
+                    // Children see a touch first: a tap a control inside the tile handled is not also the tile's.
+                    if (!takenByControl) h.tap()
                 }
                 sliding -> {
                     interaction.tryEmit(PressInteraction.Cancel(press))

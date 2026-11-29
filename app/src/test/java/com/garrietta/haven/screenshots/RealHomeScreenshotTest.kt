@@ -6,6 +6,9 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -133,6 +136,16 @@ class RealHomeScreenshotTest {
     @Test fun real_house_tab() = shoot("real_house_tab", TALL, realHome(dark = false)) { tapTab("House") }
 
     @Test fun real_autos_tab() = shoot("real_autos_tab", TALL, realHome(dark = false)) { tapTab("Automations") }
+
+    /** A finger (not an accessibility click) on Source's dropdown on its tile: the list opens; the tile's popup does not. */
+    @Test fun real_source_dropdown() = shoot("real_source_dropdown", TALL, realHome(dark = false)) {
+        compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.DropdownList))
+            .onFirst().performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(600)
+        // The list is open (its options are on screen) and the tile's popup is not.
+        compose.onAllNodes(androidx.compose.ui.test.hasText("PS5")).fetchSemanticsNodes().let { check(it.isNotEmpty()) { "the dropdown did not open" } }
+        check(compose.onAllNodes(androidx.compose.ui.test.hasText("In Home Assistant")).fetchSemanticsNodes().isEmpty()) { "the tile's popup opened" }
+    }
 
     @Test fun real_home_unfolded() = shoot("real_home_unfolded", "w884dp-h1500dp-xhdpi", realHome(dark = false))
 

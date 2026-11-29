@@ -1,5 +1,21 @@
 # Haven Changelog
 
+## 3.12: Popups grow out of their tiles again; controls on a tile get their own taps (2026-11-29)
+
+**What you will see**
+
+- A tile's popup grows out of the tile and shrinks back into it when closed, instead of a flat panel filling the screen for a moment. The thermostat's tile and panel do the same.
+- Tapping a control on a tile (Source's dropdown, the corner arrow) does that control only: the dropdown opens on the tile instead of the tile's popup opening over it. Sliding a volume or brightness slider no longer counts as a tap on the tile.
+- A dropdown's list opens just under its field at the field's width, as Home Assistant's does, instead of as a narrow box at its left edge.
+
+**Underneath**
+
+- `DeviceTile` and `ThermostatTile` report their bounds, outline and color (`reportCardBounds` / `reportCardShape` / `reportCardColor`) and hide while their popup is open (`hideWhenMorphSource`), as cameras and entity cards already did; without them the popup fell back to a full-screen rectangle. The dashboard's thermostat panel reports its bounds too.
+- `tileGestures` no longer taps the tile when the release was consumed by a child control (children see a touch first).
+- `SelectDropdown` sizes its `DropdownMenu` to the field (`onSizeChanged`) and opens it 4dp under it.
+- `RealHomeScreenshotTest.real_source_dropdown` taps Source's dropdown with real pointer events and checks the list opened and the popup did not.
+- versionCode 9.
+
 ## 3.11: Updates found even when GitHub is limiting requests (2026-11-29)
 
 **What you will see**
