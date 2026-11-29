@@ -112,6 +112,8 @@ sealed class Screen {
     data object Security : Screen()
     /** Thermostats, and every temperature and humidity reading. */
     data object Climate : Screen()
+    /** A view of the layout dashboard that is a tab of its own (Rooms, House, Automations, …). */
+    data class LayoutTab(val path: String) : Screen()
     data object Settings : Screen()
     /** A page under Settings, named by its route (see SettingsRoute). */
     data class SettingsPage(val route: String) : Screen()
@@ -525,6 +527,57 @@ class HavenViewModel(application: Application) : AndroidViewModel(application) {
     val entityDevices = client.entityDevices
     val auxiliaryEntities = client.auxiliaryEntities
     val deviceInfo = client.deviceInfo
+
+    /** The layout page on screen, so a tile's options can take it off this page. */
+    @Volatile var activeLayoutPage: String? = null
+
+    /** The raw dashboard config, if it has been fetched; edits are made on it. */
+    private fun layoutConfig(): org.json.JSONObject? = client.layoutDashboard.value
+        ?: settingsStore.layoutDashboardJson?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
+
+    private fun editLayout(change: (org.json.JSONObject) -> org.json.JSONObject) {
+        val config = layoutConfig() ?: return
+        val next = change(config)
+        if (next !== config) client.saveLayoutDashboard(next) { ok -> if (!ok) reportLayoutSaveFailure() }
+    }
+
+    private fun reportLayoutSaveFailure() {
+        Log.w("Haven", "the dashboard did not save; showing it as Home Assistant has it")
+    }
+
+    /** A tile dropped onto another in a dashboard section: the dashboard's order changes too. */
+    fun moveInLayout(view: Int, section: Int, moved: String, target: String) =
+        editLayout { com.garrietta.haven.data.layoutMove(it, view, section, moved, target) }
+
+    /** A tile renamed in Haven: the dashboard's cards for it take the name (null: the device's own). */
+    fun renameInLayout(entityId: String, name: String?) =
+        editLayout { com.garrietta.haven.data.layoutRename(it, entityId, name) }
+
+    /** A tile taken off a dashboard page in Haven. */
+    fun removeFromLayout(pagePath: String, entityId: String) {
+        val page = dashboardLayout.value?.page(pagePath) ?: return
+        editLayout { com.garrietta.haven.data.layoutRemove(it, page.index, entityId) }
+    }
+
+    /** A device added to a dashboard section in Haven. */
+    fun addToLayout(view: Int, section: Int, entityId: String) =
+        editLayout { com.garrietta.haven.data.layoutAdd(it, view, section, entityId) }
+
+    /** Whether [entityId] is on the dashboard's [pagePath] page. */
+    fun onLayoutPage(pagePath: String?, entityId: String): Boolean {
+        val page = pagePath?.let { dashboardLayout.value?.page(it) } ?: return false
+        return page.sections.any { s -> entityId in s.entityIds || s.cards.any { c -> layoutCardIds(c).contains(entityId) } }
+    }
+
+    private fun layoutCardIds(c: com.garrietta.haven.data.LayoutCard): List<String> = when (c) {
+        is com.garrietta.haven.data.LayoutCard.Tile -> listOf(c.entity)
+        is com.garrietta.haven.data.LayoutCard.Camera -> listOf(c.entity)
+        is com.garrietta.haven.data.LayoutCard.Thermostat -> listOf(c.entity)
+        is com.garrietta.haven.data.LayoutCard.Weather -> listOf(c.entity)
+        is com.garrietta.haven.data.LayoutCard.Reading -> listOf(c.entity)
+        is com.garrietta.haven.data.LayoutCard.Filtered -> c.entities
+        is com.garrietta.haven.data.LayoutCard.Automations -> emptyList()
+    }
 
     /**
      * The household's page layout from its layout dashboard ([com.garrietta.haven.data.LAYOUT_DASHBOARD_PATH]):

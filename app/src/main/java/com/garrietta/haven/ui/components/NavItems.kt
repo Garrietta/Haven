@@ -7,6 +7,10 @@ import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.Garage
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Weekend
+import androidx.compose.material.icons.filled.Handyman
+import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.Grass
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Security
@@ -22,6 +26,10 @@ import androidx.compose.material.icons.outlined.Camera
 import androidx.compose.material.icons.outlined.Garage
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Weekend
+import androidx.compose.material.icons.outlined.Handyman
+import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material.icons.outlined.Grass
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Security
@@ -104,12 +112,67 @@ data class RoomBarItem(
 )
 
 /** The bar, the same on every phone and in every posture: Home, Security, Climate, Settings. */
-fun barItems(): List<NavItem> = listOf(
-    NavItem(Screen.Today, "Home", Icons.Filled.Home, Icons.Outlined.Home),
-    NavItem(Screen.Security, "Security", Icons.Filled.Security, Icons.Outlined.Security),
-    NavItem(Screen.Climate, "Climate", Icons.Filled.Thermostat, Icons.Outlined.Thermostat),
-    NavItem(Screen.Settings, "Settings", Icons.Filled.Settings, Icons.Outlined.Settings),
-)
+fun barItems(layout: com.garrietta.haven.data.DashboardLayout? = null): List<NavItem> {
+    if (layout != null && layout.pages.isNotEmpty()) return layoutBarItems(layout)
+    return listOf(
+        NavItem(Screen.Today, "Home", Icons.Filled.Home, Icons.Outlined.Home),
+        NavItem(Screen.Security, "Security", Icons.Filled.Security, Icons.Outlined.Security),
+        NavItem(Screen.Climate, "Climate", Icons.Filled.Thermostat, Icons.Outlined.Thermostat),
+        NavItem(Screen.Settings, "Settings", Icons.Filled.Settings, Icons.Outlined.Settings),
+    )
+}
+
+/**
+ * The bar from the layout dashboard: one tab per view, in the dashboard's
+ * order, with its title and (the nearest Material version of) its icon,
+ * then Settings. The home, climate and security views keep Haven's own
+ * screens, so widgets and shortcuts that open them still land there.
+ */
+fun layoutBarItems(layout: com.garrietta.haven.data.DashboardLayout): List<NavItem> =
+    layout.pages.map { page ->
+        val screen = layoutScreen(page.path)
+        val (filled, outlined) = mdiIcon(page.icon, page.path)
+        NavItem(screen, page.title, filled, outlined)
+    } + NavItem(Screen.Settings, "Settings", Icons.Filled.Settings, Icons.Outlined.Settings)
+
+/** The screen a layout view is shown in. */
+fun layoutScreen(path: String): Screen = when (path) {
+    com.garrietta.haven.data.LAYOUT_HOME -> Screen.Today
+    com.garrietta.haven.data.LAYOUT_CLIMATE -> Screen.Climate
+    com.garrietta.haven.data.LAYOUT_SECURITY -> Screen.Security
+    else -> Screen.LayoutTab(path)
+}
+
+/** The layout view a screen shows, if any. */
+fun layoutPathOf(screen: Screen): String? = when (screen) {
+    Screen.Today -> com.garrietta.haven.data.LAYOUT_HOME
+    Screen.Climate -> com.garrietta.haven.data.LAYOUT_CLIMATE
+    Screen.Security -> com.garrietta.haven.data.LAYOUT_SECURITY
+    is Screen.LayoutTab -> screen.path
+    else -> null
+}
+
+/** A Material icon pair for a view's `mdi:` icon: the common ones by name, then by the view's path, then a grid. */
+fun mdiIcon(mdi: String?, path: String): Pair<androidx.compose.ui.graphics.vector.ImageVector, androidx.compose.ui.graphics.vector.ImageVector> {
+    val name = mdi?.removePrefix("mdi:").orEmpty() + " " + path
+    fun has(vararg words: String) = words.any { name.contains(it) }
+    return when {
+        // Most specific first: "shield-home" is Security, "home-thermometer" is Climate.
+        has("shield", "security", "lock", "cctv") -> Icons.Filled.Security to Icons.Outlined.Security
+        has("thermo", "climate", "heat", "snowflake") -> Icons.Filled.Thermostat to Icons.Outlined.Thermostat
+        has("sofa", "room", "bed", "couch") -> Icons.Filled.Weekend to Icons.Outlined.Weekend
+        has("home") -> Icons.Filled.Home to Icons.Outlined.Home
+        has("washing", "house", "broom", "tools", "chore") -> Icons.Filled.Handyman to Icons.Outlined.Handyman
+        has("robot", "automation", "script") -> Icons.Filled.SmartToy to Icons.Outlined.SmartToy
+        has("light", "lamp", "bulb") -> Icons.Filled.Lightbulb to Icons.Outlined.Lightbulb
+        has("camera", "video") -> Icons.Filled.Videocam to Icons.Outlined.Videocam
+        has("garage") -> Icons.Filled.Garage to Icons.Outlined.Garage
+        has("tv", "television", "media") -> Icons.Filled.Tv to Icons.Outlined.Tv
+        has("lightning", "flash", "energy", "power") -> Icons.Filled.Bolt to Icons.Outlined.Bolt
+        has("sprout", "flower", "leaf", "garden", "greenhouse") -> Icons.Filled.Grass to Icons.Outlined.Grass
+        else -> Icons.Filled.GridView to Icons.Outlined.GridView
+    }
+}
 
 /**
  * Feedback round 15, item 4: the rail/bar active screen for a

@@ -128,6 +128,12 @@ class RealHomeScreenshotTest {
 
     @Test fun real_automations_popup() = shootPage("real_automations_popup", "automations")
 
+    @Test fun real_rooms_tab() = shoot("real_rooms_tab", TALL, realHome(dark = false)) { tapTab("Rooms") }
+
+    @Test fun real_house_tab() = shoot("real_house_tab", TALL, realHome(dark = false)) { tapTab("House") }
+
+    @Test fun real_autos_tab() = shoot("real_autos_tab", TALL, realHome(dark = false)) { tapTab("Automations") }
+
     @Test fun real_home_unfolded() = shoot("real_home_unfolded", "w884dp-h1500dp-xhdpi", realHome(dark = false))
 
     private companion object {

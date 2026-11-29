@@ -273,15 +273,18 @@ fun HavenHome(vm: HavenViewModel, navigate: (Screen) -> Unit) {
 }
 
 /** What a tile does when tapped, held, or nudged. */
-private class TileActions(
+internal class TileActions(
     val vm: HavenViewModel,
     val navigate: (Screen) -> Unit,
     val nameOf: (HaEntity) -> String,
     val carry: TileCarry = TileCarry(),
+    /** Where a drop goes instead of Home's stored order: a dashboard page writes it to the dashboard. */
+    val onDrop: ((place: HomePlace, moved: String, target: String) -> Unit)? = null,
 ) {
     /** Puts a carried tile down where it was dropped and keeps the group's new order. */
     fun drop(place: HomePlace) {
         val (moved, target) = carry.drop() ?: return
+        onDrop?.let { it(place, moved, target); return }
         vm.settingsStore.setHomeTileOrder(place.id, com.garrietta.haven.data.movedOnto(place.entityIds, moved, target))
         vm.bumpCardCustom()
     }
@@ -325,7 +328,7 @@ private class TileActions(
 // ---- The house at a glance ----
 
 @Composable
-private fun HomeHeader(weather: HaEntity?, people: List<String>, modifier: Modifier = Modifier) {
+internal fun HomeHeader(weather: HaEntity?, people: List<String>, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -386,7 +389,7 @@ private fun statusIcon(card: StatusCard): ImageVector = when (card.kind) {
 }
 
 @Composable
-private fun StatusRow(cards: List<StatusCard>, onCard: (StatusCard) -> Unit) {
+internal fun StatusRow(cards: List<StatusCard>, onCard: (StatusCard) -> Unit) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -396,7 +399,7 @@ private fun StatusRow(cards: List<StatusCard>, onCard: (StatusCard) -> Unit) {
 }
 
 @Composable
-private fun StatusGrid(cards: List<StatusCard>, onCard: (StatusCard) -> Unit) {
+internal fun StatusGrid(cards: List<StatusCard>, onCard: (StatusCard) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (row in cards.chunked(2)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -541,7 +544,7 @@ private fun LazyListScope.places(
 }
 
 @Composable
-private fun PlaceHeading(place: HomePlace, states: Map<String, HaEntity>, navigate: (Screen) -> Unit, nameOf: (HaEntity) -> String, modifier: Modifier) {
+internal fun PlaceHeading(place: HomePlace, states: Map<String, HaEntity>, navigate: (Screen) -> Unit, nameOf: (HaEntity) -> String, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
     // The greenhouse has a page of its own (automations, watering).
     val opens: (() -> Unit)? = when (place.name) {
@@ -574,7 +577,7 @@ private fun PlaceHeading(place: HomePlace, states: Map<String, HaEntity>, naviga
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DeviceTile(entity: HaEntity, place: HomePlace, actions: TileActions, modifier: Modifier, index: Int) {
+internal fun DeviceTile(entity: HaEntity, place: HomePlace, actions: TileActions, modifier: Modifier, index: Int) {
     val vm = actions.vm
     val scheme = MaterialTheme.colorScheme
     val custom = rememberCardCustom(vm)
@@ -716,7 +719,7 @@ private fun DeviceTile(entity: HaEntity, place: HomePlace, actions: TileActions,
  * range in heat-and-cool). A tap anywhere else opens the full control.
  */
 @Composable
-private fun ThermostatTile(entity: HaEntity, actions: TileActions, modifier: Modifier, index: Int) {
+internal fun ThermostatTile(entity: HaEntity, actions: TileActions, modifier: Modifier, index: Int) {
     val isDark = isDarkBackdrop(MaterialTheme.colorScheme.background)
     val family = when (entity.attrString("hvac_action")) {
         "heating" -> StateFamily.Heat
@@ -790,7 +793,7 @@ private fun ThermostatTile(entity: HaEntity, actions: TileActions, modifier: Mod
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CategorySheet(
+internal fun CategorySheet(
     title: String,
     ids: List<String>,
     states: Map<String, HaEntity>,

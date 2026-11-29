@@ -12,4 +12,11 @@ class TileColumnsTest {
         assertEquals(4, tileColumns(884))   // unfolded, upright
         assertEquals(4, tileColumns(1400))  // never more than four
     }
+
+    @Test
+    fun sectionsSitSideBySideOnceThereIsRoom() {
+        assertEquals(1, layoutSectionColumns(384))
+        assertEquals(2, layoutSectionColumns(884))
+        assertEquals(3, layoutSectionColumns(1280))
+    }
 }

@@ -377,7 +377,7 @@ private fun ThermostatSection(t: HaEntity, vm: HavenViewModel, index: Int, navig
  * hot, and the temperature's last day as a line.
  */
 @Composable
-private fun ReadingCard(
+internal fun ReadingCard(
     reading: ClimateReading,
     areaName: String?,
     vm: HavenViewModel,
@@ -466,7 +466,7 @@ private fun ComfortBar(position: Float, cold: Color, hot: Color) {
 
 /** The weather outside: the temperature, what it is doing, the humidity and the wind. */
 @Composable
-private fun WeatherCard(weather: HaEntity, dark: Boolean, onOpen: () -> Unit) {
+internal fun WeatherCard(weather: HaEntity, dark: Boolean, onOpen: () -> Unit) {
     val fam = StateFamily.Cool.colors(dark)
     Surface(
         color = fam.container,
