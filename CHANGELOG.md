@@ -1,5 +1,17 @@
 # Haven Changelog
 
+## 3.14: A newer WebRTC, so the doorbell's live view stops crashing (2026-11-29)
+
+**What you will see**
+
+- Opening the front door camera live should no longer close Haven. 3.13's change (offering the doorbell no redundancy streams) did not stop it: the second bug report shows the same native crash at 15:53 and 15:54 on 3.13.
+
+**Underneath**
+
+- WebRTC is now LiveKit's maintained build, `io.github.webrtc-sdk:android` 150.7871.04 (M150, Oct 2026), replacing GetStream's `stream-webrtc-android` 1.3.10, its newest release, whose video receiver dereferences a null depacketizer when Ring's media server starts an unsignalled stream (`rtp_video_stream_receiver2.cc`, reached from the unsignalled-SSRC path in `webrtc_video_engine.cc`). Same `org.webrtc.*` API; nothing else changed. 3.13's offer munging and crash-guard window stay.
+- The camera transports were tuned against the old build; this needs a camera pass on the phone (Front Door live, Tapo 1 and 2, the outdoor camera over HLS).
+- versionCode 11.
+
 ## 3.13: The doorbell's live view no longer crashes Haven (2026-11-29)
 
 **What you will see**
