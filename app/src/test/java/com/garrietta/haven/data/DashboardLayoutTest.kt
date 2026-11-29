@@ -294,6 +294,20 @@ class DashboardLayoutTest {
     }
 
     @Test
+    fun theDeviceCardsAreReadAsTheirOwn() {
+        val c = JSONObject("""{"views":[{"path":"p","sections":[{"type":"grid","cards":[
+          {"type":"custom:retro-garage-card","entity":"cover.g","name":"Garage door"},
+          {"type":"custom:retro-lamp-card","entity":"light.l","name":"Standing lamp","style":"floor"},
+          {"type":"custom:retro-vacuum-card","entity":"vacuum.v","battery":"sensor.b","total_area":"sensor.a","total_time":"sensor.t","total_count":"sensor.c"}
+        ]}]}]}""")
+        assertEquals(
+            listOf(LayoutCard.Garage("cover.g", "Garage door"), LayoutCard.Lamp("light.l", "Standing lamp", "floor"),
+                LayoutCard.Vacuum("vacuum.v", null, "sensor.b", "sensor.a", "sensor.t", "sensor.c")),
+            parseDashboardLayout(c).page("p")!!.sections.single().cards,
+        )
+    }
+
+    @Test
     fun badJsonIsNoLayout() {
         assertNull(parseDashboardLayout("not json"))
         assertNull(parseDashboardLayout(null as String?))

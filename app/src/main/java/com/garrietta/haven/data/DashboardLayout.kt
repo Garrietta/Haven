@@ -139,6 +139,19 @@ sealed class LayoutCard {
      * the streaming stick ([player]: screenshot, playback; [remote]: back and home) and what is
      * playing ([title], [app], [playback]). The screenshot shows while the input is [playerSource].
      */
+    /** The garage door card (custom:retro-garage-card): one big button whose door rolls up. */
+    data class Garage(val entity: String, val name: String? = null) : LayoutCard()
+    /** A lamp card (custom:retro-lamp-card): a drawn lamp that glows; [style] "table" or "floor". */
+    data class Lamp(val entity: String, val name: String? = null, val style: String = "table") : LayoutCard()
+    /** The vacuum card (custom:retro-vacuum-card): the vacuum driving along a track as it cleans. */
+    data class Vacuum(
+        val entity: String,
+        val name: String? = null,
+        val battery: String? = null,
+        val totalArea: String? = null,
+        val totalTime: String? = null,
+        val totalCount: String? = null,
+    ) : LayoutCard()
     data class Tv(
         val tv: String,
         val name: String? = null,
@@ -272,7 +285,13 @@ private fun layoutCards(card: JSONObject, out: MutableList<LayoutCard>) {
     val entity = card.optString("entity").takeIf { it.contains('.') }
     val columns = card.optJSONObject("grid_options")?.opt("columns")
     val wide = columns == "full" || (columns as? Number)?.toInt()?.let { it >= 12 } == true
+    fun opt(k: String) = card.optString(k).ifEmpty { null }
     when {
+        type == "custom:retro-garage-card" && entity != null -> out += LayoutCard.Garage(entity, opt("name"))
+        type == "custom:retro-lamp-card" && entity != null -> out += LayoutCard.Lamp(entity, opt("name"), opt("style") ?: "table")
+        type == "custom:retro-vacuum-card" && entity != null -> out += LayoutCard.Vacuum(
+            entity, opt("name"), opt("battery"), opt("total_area"), opt("total_time"), opt("total_count"),
+        )
         type == "custom:retro-tv-card" -> card.optString("tv").takeIf { it.contains('.') }?.let { tv ->
             fun opt(k: String) = card.optString(k).ifEmpty { null }
             out += LayoutCard.Tv(
