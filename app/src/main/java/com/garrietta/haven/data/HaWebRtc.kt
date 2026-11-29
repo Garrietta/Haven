@@ -80,7 +80,11 @@ class HaWebRtcSession(
      * fires on the first decoded frame; [onFailed] names the stage that
      * failed so the caller can fall back to HLS / MJPEG.
      */
-    fun start(renderer: SurfaceViewRenderer, onFirstFrame: () -> Unit, onFailed: (String) -> Unit) {
+    /** The picture's width over its height (rotation applied), as soon as it is known and whenever it changes. */
+    private var onVideoAspect: ((Float) -> Unit)? = null
+
+    fun start(renderer: SurfaceViewRenderer, onFirstFrame: () -> Unit, onFailed: (String) -> Unit, onAspect: ((Float) -> Unit)? = null) {
+        onVideoAspect = onAspect
         if (started) return
         started = true
         onFailedCb = onFailed
@@ -97,7 +101,16 @@ class HaWebRtcSession(
 
     private fun startWithConfig(renderer: SurfaceViewRenderer, config: JSONObject?, onFirstFrame: () -> Unit) {
         val (eglBase, factory) = WebRtcEngine.shared(appContext)
-        WebRtcEngine.initRenderer(renderer, eglBase)
+        // The renderer crops each frame to the view's shape, so the view is sized to the picture:
+        // report the picture's shape as frames arrive.
+        WebRtcEngine.initRenderer(renderer, eglBase, object : org.webrtc.RendererCommon.RendererEvents {
+            override fun onFirstFrameRendered() {}
+            override fun onFrameResolutionChanged(width: Int, height: Int, rotation: Int) {
+                if (width <= 0 || height <= 0) return
+                val aspect = if (rotation % 180 == 0) width.toFloat() / height else height.toFloat() / width
+                main.post { if (!closed) onVideoAspect?.invoke(aspect) }
+            }
+        })
 
         candidatesUpfront = config?.optBoolean("getCandidatesUpfront", false) == true
         val iceServers = parseIceServers(config?.optJSONObject("configuration")?.optJSONArray("iceServers"))
@@ -354,9 +367,9 @@ object WebRtcEngine {
     }
 
     @Synchronized
-    fun initRenderer(renderer: SurfaceViewRenderer, eglBase: org.webrtc.EglBase) {
+    fun initRenderer(renderer: SurfaceViewRenderer, eglBase: org.webrtc.EglBase, events: org.webrtc.RendererCommon.RendererEvents? = null) {
         if (renderer in renderers) return
-        renderer.init(eglBase.eglBaseContext, null)
+        renderer.init(eglBase.eglBaseContext, events)
         renderer.setScalingType(org.webrtc.RendererCommon.ScalingType.SCALE_ASPECT_FIT)
         renderer.setEnableHardwareScaler(true)
         renderers += renderer

@@ -577,6 +577,7 @@ class HavenViewModel(application: Application) : AndroidViewModel(application) {
         is com.garrietta.haven.data.LayoutCard.Reading -> listOf(c.entity)
         is com.garrietta.haven.data.LayoutCard.Filtered -> c.entities
         is com.garrietta.haven.data.LayoutCard.Automations -> emptyList()
+        is com.garrietta.haven.data.LayoutCard.Tv -> listOfNotNull(c.tv, c.source, c.player)
     }
 
     /**

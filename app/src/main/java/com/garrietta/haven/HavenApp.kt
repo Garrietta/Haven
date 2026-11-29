@@ -2750,6 +2750,14 @@ private fun CameraFullscreen(vm: HavenViewModel, onClose: () -> Unit, enterProgr
     // caption appears only if the viewer really fell back to the proxy.
     var transport by remember(cameraId) { mutableStateOf<String?>(null) }
     BackHandler { onClose() }
+    // While a camera is full screen it follows the phone's rotation (even with auto-rotate off):
+    // upright it shows the whole picture, turned sideways it fills the screen.
+    val activity = LocalContext.current.findActivity()
+    DisposableEffect(activity) {
+        val before = activity?.requestedOrientation
+        activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR
+        onDispose { if (activity != null && before != null) activity.requestedOrientation = before }
+    }
     Box(Modifier.fillMaxSize().background(Color.Black)) { // video surface: black by design, not a scheme role
         CameraLiveBody(
             vm, cameraId, enterProgress, recording = isRing, onClose = onClose,
@@ -4017,10 +4025,19 @@ private fun CameraWebRtcBody(
             mainHandler.post { onFailed(stage) }
         }
     }
-    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+    // The whole picture, uncropped: the view takes the picture's shape inside the screen (black
+    // bars on the sides it does not fill); turned to landscape it fills the screen.
+    var videoAspect by remember(cameraId) { mutableStateOf<Float?>(null) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        val aspect = videoAspect
+        val surface = when {
+            aspect == null -> Modifier.fillMaxSize()
+            maxWidth / maxHeight < aspect -> Modifier.size(width = maxWidth, height = maxWidth / aspect)
+            else -> Modifier.size(width = maxHeight * aspect, height = maxHeight)
+        }
         AndroidView(
             factory = { ctx -> SurfaceViewRenderer(ctx).also { holder.renderer = it } },
-            modifier = Modifier.fillMaxSize().graphicsLayer {
+            modifier = surface.graphicsLayer {
                 val p = enterProgress().coerceIn(0f, 1f)
                 val sc = 0.94f + 0.06f * p
                 scaleX = sc
@@ -4042,6 +4059,7 @@ private fun CameraWebRtcBody(
                     onFirstFrame()
                 },
                 onFailed = { failOnce(it) },
+                onAspect = { videoAspect = it },
             )
             vm.registerLiveView(session) { session.close(renderer) }
             onDispose {
@@ -4931,4 +4949,15 @@ fun SectionHeader(title: String) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         SectionTitle(title)
     }
+}
+
+
+/** The Activity behind a Compose context, unwrapping ContextWrappers. */
+private fun android.content.Context.findActivity(): android.app.Activity? {
+    var c: android.content.Context? = this
+    while (c is android.content.ContextWrapper) {
+        if (c is android.app.Activity) return c
+        c = c.baseContext
+    }
+    return null
 }

@@ -282,6 +282,18 @@ class DashboardLayoutTest {
     }
 
     @Test
+    fun theTvCardIsReadWithItsParts() {
+        val card = JSONObject("""{"views":[{"path":"p","sections":[{"type":"grid","cards":[
+          {"type":"custom:retro-label-card","title":"Living Room"},
+          {"type":"custom:retro-tv-card","name":"Vizio TV","tv":"media_player.tv","source":"select.src","player":"media_player.stick",
+           "remote":"remote.stick","title":"input_text.t","app":"input_text.a","playback":"input_text.p","player_source":"Fire TV"}
+        ]}]}]}""")
+        val section = parseDashboardLayout(card).page("p")!!.sections.single()
+        assertEquals(LayoutCard.Tv("media_player.tv", "Vizio TV", "select.src", "media_player.stick", "remote.stick", "input_text.t", "input_text.a", "input_text.p", "Fire TV"), section.cards.single())
+        assertEquals(listOf("media_player.tv", "select.src", "media_player.stick"), section.entityIds)
+    }
+
+    @Test
     fun badJsonIsNoLayout() {
         assertNull(parseDashboardLayout("not json"))
         assertNull(parseDashboardLayout(null as String?))

@@ -1,5 +1,18 @@
 # Haven Changelog
 
+## 3.15: Cameras uncropped and turning with the phone; the TV in one card (2026-11-29)
+
+**What you will see**
+
+- A camera open full screen shows its whole picture upright (black bars above and below) instead of zooming into its middle, and turns with the phone (even with auto-rotate off) to fill the screen sideways.
+- The TV is one card, as on the dashboard: the Vizio's name, input and power; a live screenshot of what the Fire TV Stick shows, with the title, app and playing/paused over it (for example "Grey's Anatomy · S2:E22 – The Name of the Game", "Nuvio · Playing"); the input dropdown; back, rewind, play/pause, fast-forward and home for the stick; the TV's volume with mute. Tapping the screen opens the stick (or the TV when it is on another input).
+
+**Underneath**
+
+- The WebRTC renderer crops each frame to its view's shape, so a full-screen view cropped a wide picture on a tall screen. `HaWebRtcSession.start` takes `onAspect`, fed by the renderer's `onFrameResolutionChanged` (rotation applied), and the WebRTC body sizes the view to the picture inside the screen, as the HLS body already did. `CameraFullscreen` asks for `SCREEN_ORIENTATION_SENSOR` while it is open and restores the previous request on close.
+- `LayoutCard.Tv` (parsed from `custom:retro-tv-card`; tested) is drawn by `TvCard` (`ui/home/TvCard.kt`): the screenshot is the ADB integration's screen capture (`media_player.fire_tv`'s `entity_picture`, via `HaClient.fetchImageBitmap`), shown while `tvShowsPlayer` (tested); keys go to `remote.send_command`, play/pause to `media_player.media_play_pause`. The title, app and playback come from Home Assistant helpers an automation fills from the stick's media sessions.
+- versionCode 12.
+
 ## 3.14: A newer WebRTC, so the doorbell's live view stops crashing (2026-11-29)
 
 **What you will see**
