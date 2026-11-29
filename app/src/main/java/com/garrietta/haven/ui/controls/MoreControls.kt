@@ -108,7 +108,8 @@ fun MoreControl(entity: HaEntity, vm: HavenViewModel, showForecast: Boolean = tr
             Text(if (entity.state == "on") "On" else "Off", fontWeight = FontWeight.SemiBold)
         }
         "input_number" -> InputNumberControl(entity, vm)
-        "input_select" -> InputSelectControl(entity, vm)
+        // A select's options as a dropdown, as Home Assistant's more-info shows them.
+        "input_select", "select" -> SelectDropdown(entity, vm)
         "input_text" -> InputTextControl(entity, vm)
         "input_datetime" -> InputDatetimeControl(entity, vm)
         "timer" -> TimerControl(entity, vm)

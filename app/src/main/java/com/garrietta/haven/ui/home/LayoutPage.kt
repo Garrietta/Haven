@@ -96,7 +96,7 @@ internal fun layoutSectionColumns(widthDp: Int): Int = when {
 /** One thing in a section's flow: a half-row tile, or a card that takes the whole row. */
 private sealed class Cell {
     abstract val key: String
-    data class Tile(val entity: HaEntity) : Cell() { override val key get() = entity.entityId }
+    data class Tile(val entity: HaEntity, val spec: LayoutCard.Tile? = null) : Cell() { override val key get() = entity.entityId }
     /** A place's air: its temperature and humidity in one card, as Haven draws readings. */
     data class Reading(val reading: com.garrietta.haven.data.ClimateReading) : Cell() { override val key get() = "reading:" + reading.key }
     data class Row(override val key: String, val card: LayoutCard, val entity: HaEntity) : Cell()
@@ -111,20 +111,21 @@ private fun cellsOf(section: LayoutSection, states: Map<String, HaEntity>): List
     val humidity = readingSensors.firstOrNull(::isHumiditySensor)
     var readingPlaced = false
     val seen = mutableSetOf<String>()
-    fun tile(id: String, wide: Boolean = false) {
+    fun tile(id: String, spec: LayoutCard.Tile = LayoutCard.Tile(id)) {
         val e = states[id] ?: return
         if (!seen.add(id)) return
         when {
-            isWideTile(e) -> out += Cell.Row("thermostat-tile:$id", LayoutCard.Tile(id, true), e)
+            isWideTile(e) -> out += Cell.Row("thermostat-tile:$id", spec.copy(wide = true), e)
             // A section's temperature and humidity are in its heading.
             isHeadingReading(e) -> Unit
-            wide -> out += Cell.Row("wide:$id", LayoutCard.Tile(id, true), e)
-            else -> out += Cell.Tile(e)
+            // A tile the dashboard gives a whole row, or one with controls under it, takes the row.
+            spec.wide || com.garrietta.haven.ui.home.hasDrawnFeatures(spec.features) -> out += Cell.Row("wide:$id", spec, e)
+            else -> out += Cell.Tile(e, spec)
         }
     }
     for (card in section.cards) {
         when (card) {
-            is LayoutCard.Tile -> tile(card.entity, card.wide)
+            is LayoutCard.Tile -> tile(card.entity, card)
             is LayoutCard.Filtered -> card.entities.filter { id -> states[id]?.state?.let { card.states.isEmpty() || it in card.states } == true }.forEach { tile(it) }
             is LayoutCard.Automations -> card.filter.resolve(states).forEach { tile(it) }
             is LayoutCard.Reading -> states[card.entity]?.let { e ->
@@ -173,6 +174,10 @@ fun LayoutPageScreen(vm: HavenViewModel, path: String, navigate: (Screen) -> Uni
         val section = place.id.substringAfterLast(':').toIntOrNull() ?: return@TileActions
         vm.moveInLayout(page.index, section, moved, target)
     })
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val perform: (HaEntity, com.garrietta.haven.data.HaAction) -> Unit = { e, a ->
+        performHaAction(a, e, vm, navigate) { url -> runCatching { uri.openUri(url) } }
+    }
     val wide = LocalWideLayout.current
     val widthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     // As Home Assistant's sections view: sections side by side once there is room, each two tiles wide.
@@ -200,12 +205,12 @@ fun LayoutPageScreen(vm: HavenViewModel, path: String, navigate: (Screen) -> Uni
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 for (col in cols) {
                     Column(Modifier.weight(1f)) {
-                        col.forEachIndexed { i, s -> LayoutSectionView(vm, page, s, states, actions, navigate, columns, first = i == 0 && !page.hero) { addTo = s } }
+                        col.forEachIndexed { i, s -> LayoutSectionView(vm, page, s, states, actions, navigate, columns, first = i == 0 && !page.hero, perform = perform) { addTo = s } }
                     }
                 }
             }
         } else {
-            sections.forEachIndexed { i, s -> LayoutSectionView(vm, page, s, states, actions, navigate, columns, first = i == 0 && !page.hero) { addTo = s } }
+            sections.forEachIndexed { i, s -> LayoutSectionView(vm, page, s, states, actions, navigate, columns, first = i == 0 && !page.hero, perform = perform) { addTo = s } }
         }
     }
 
@@ -265,6 +270,7 @@ private fun LayoutSectionView(
     navigate: (Screen) -> Unit,
     columns: Int,
     first: Boolean,
+    perform: (HaEntity, com.garrietta.haven.data.HaAction) -> Unit,
     onAdd: () -> Unit,
 ) {
     val cells = cellsOf(section, states)
@@ -308,7 +314,7 @@ private fun LayoutSectionView(
                 for (cell in items) CameraQuadrant(vm, (cell as Cell.Row).entity.entityId, Modifier.weight(1f).aspectRatio(16f / 9f), RoundedCornerShape(Corner.lg))
             }
         } else if (single is Cell.Row) {
-            Box(Modifier.padding(bottom = 8.dp)) { RowCard(vm, single, actions, navigate, place, dark, r) }
+            Box(Modifier.padding(bottom = 8.dp)) { RowCard(vm, single, actions, navigate, place, dark, r, perform) }
         } else {
             Row(
                 Modifier.zIndex(if (items.any { it is Cell.Tile && actions.carry.carried == it.entity.entityId }) 1f else 0f)
@@ -319,7 +325,7 @@ private fun LayoutSectionView(
             ) {
                 items.forEachIndexed { c, cell ->
                     when (cell) {
-                        is Cell.Tile -> DeviceTile(cell.entity, place, actions, Modifier.weight(1f), r * columns + c)
+                        is Cell.Tile -> DeviceTile(cell.entity, place, actions, Modifier.weight(1f), r * columns + c, cell.spec) { a -> perform(cell.entity, a) }
                         is Cell.Reading -> com.garrietta.haven.ui.screens.ReadingCard(
                             cell.reading, null, vm, dark, r * columns + c,
                             onOpen = { (cell.reading.temperature ?: cell.reading.humidity)?.let { navigate(Screen.EntityDetail(it.entityId)) } },
@@ -336,7 +342,10 @@ private fun LayoutSectionView(
 
 /** A card that takes a whole row: the thermostat's tile or panel, a camera, the weather, a tile the dashboard made wide. */
 @Composable
-private fun RowCard(vm: HavenViewModel, cell: Cell.Row, actions: TileActions, navigate: (Screen) -> Unit, place: HomePlace, dark: Boolean, index: Int) {
+private fun RowCard(
+    vm: HavenViewModel, cell: Cell.Row, actions: TileActions, navigate: (Screen) -> Unit, place: HomePlace, dark: Boolean, index: Int,
+    perform: (HaEntity, com.garrietta.haven.data.HaAction) -> Unit,
+) {
     val e = cell.entity
     when (val card = cell.card) {
         is LayoutCard.Thermostat -> com.garrietta.haven.ui.screens.ThermostatControl(
@@ -347,7 +356,9 @@ private fun RowCard(vm: HavenViewModel, cell: Cell.Row, actions: TileActions, na
         is LayoutCard.Weather -> com.garrietta.haven.ui.screens.WeatherCard(e, dark, onOpen = { navigate(Screen.EntityDetail(e.entityId)) })
         is LayoutCard.Tile ->
             if (isWideTile(e)) ThermostatTile(e, actions, Modifier.fillMaxWidth(), index)
-            else Row(Modifier.height(IntrinsicSize.Min)) { DeviceTile(e, place.copy(entityIds = place.entityIds + e.entityId), actions, Modifier.weight(1f), index) }
+            else Row(Modifier.height(IntrinsicSize.Min)) {
+                DeviceTile(e, place.copy(entityIds = place.entityIds + e.entityId), actions, Modifier.weight(1f), index, card) { a -> perform(e, a) }
+            }
         else -> Unit
     }
 }

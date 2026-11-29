@@ -260,6 +260,28 @@ class DashboardLayoutTest {
     }
 
     @Test
+    fun tilesCarryHomeAssistantsActionsAndFeatures() {
+        val card = JSONObject("""{"views":[{"path":"p","sections":[{"type":"grid","cards":[
+          {"type":"tile","entity":"select.src","features":[{"type":"select-options"}]},
+          {"type":"tile","entity":"vacuum.v","features":[{"type":"vacuum-commands","commands":["start_pause","locate"]}],
+           "tap_action":{"action":"navigate","navigation_path":"/retro/house"},
+           "hold_action":{"action":"perform-action","perform_action":"vacuum.locate","target":{"entity_id":"vacuum.v"}}},
+          {"type":"tile","entity":"sensor.t"}
+        ]}]}]}""")
+        val tiles = parseDashboardLayout(card).page("p")!!.sections.single().cards.filterIsInstance<LayoutCard.Tile>()
+        assertEquals(listOf(TileFeature("select-options")), tiles[0].features)
+        assertEquals(listOf("start_pause", "locate"), tiles[1].features.single().options)
+        assertEquals(HaAction("navigate", navigationPath = "/retro/house"), tiles[1].tap)
+        assertEquals("vacuum.locate", tiles[1].hold?.service)
+        assertEquals(listOf("vacuum.v"), tiles[1].hold?.targetEntities)
+        // Home Assistant's defaults: a tap opens the popup; the icon toggles what can be toggled.
+        assertEquals("more-info", tileTapAction(tiles[0]).action)
+        assertEquals("navigate", tileTapAction(tiles[1]).action)
+        assertEquals("toggle", tileIconTapAction(LayoutCard.Tile("light.lamp")).action)
+        assertEquals("more-info", tileIconTapAction(tiles[2]).action)
+    }
+
+    @Test
     fun badJsonIsNoLayout() {
         assertNull(parseDashboardLayout("not json"))
         assertNull(parseDashboardLayout(null as String?))

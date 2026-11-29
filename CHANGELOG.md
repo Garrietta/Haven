@@ -1,5 +1,21 @@
 # Haven Changelog
 
+## 3.10: Tiles do what Home Assistant's tiles do (2026-11-29)
+
+**What you will see**
+
+- A tile does what its card does on the dashboard. A tap opens its popup (Home Assistant's more-info) unless the dashboard gives the tile another tap action; tapping its icon toggles what can be toggled (a light, a plug, a fan, an automation, a cover), as on the dashboard. Navigate, perform-action and URL actions do the same in Haven; a hold action set on the dashboard is done too, and otherwise holding a tile opens its options, where it is named or taken off the page.
+- A tile's controls come with it: Source's dropdown of inputs, the TV's volume slider and mute, a light's brightness, the garage door's open, stop and close, the vacuum's start, home and locate, the thermostat's set points, a mode picker, a humidifier's target, a fan's speed, a lock's lock and unlock.
+- A select's popup (Source, Scene) is a dropdown of its options, as in Home Assistant, instead of only its current value.
+
+**Underneath**
+
+- `LayoutCard.Tile` carries `features` (`TileFeature`) and `tap` / `iconTap` / `hold` / `doubleTap` (`HaAction`, parsed by `haAction` from `tap_action` and the rest; `perform_action` or `service`, `target` / `data`, `navigation_path`, `url_path`). `tileTapAction` and `tileIconTapAction` apply Home Assistant's defaults (more-info; toggle for the toggleable domains, else more-info). Tested in `DashboardLayoutTest`.
+- `ui/home/TileFeatures.kt`: `performHaAction` and `TileFeatureStrip` (select-options, light-brightness, cover-open-close, cover-position, media-player-volume-slider / -volume-buttons / -playback, target-temperature, climate-hvac-modes, vacuum-commands, alarm-modes, fan-speed, target-humidity, lock-commands, toggle). A feature with no Haven control is left out.
+- `DeviceTile` takes the card (`spec`) and `onAction`: its tap, hold and badge tap follow the card, its features draw under the name (and turn off the slide-to-dim gesture), and a dashboard tile has no corner arrow. A tile with features takes a whole row.
+- `SelectDropdown` (`ui/controls/`) serves the tile feature and the popup of a `select` or `input_select`.
+- versionCode 7.
+
 ## 3.9: Haven draws the Home Assistant dashboard, and edits it (2026-11-29)
 
 **What you will see**
