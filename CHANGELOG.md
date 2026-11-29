@@ -1,5 +1,18 @@
 # Haven Changelog
 
+## 3.16: The garage as the house, lamps that glow, the vacuum on a track (2026-11-29)
+
+**What you will see**
+
+- The dashboard was reorganized (Home: climate, living room, outside, garage, front door, vacuum; Rooms by room; Climate with the bedroom's night comfort together; Security with cameras named for where they are), and Haven follows it.
+- The garage door is a whole-width card drawn as the front of the house: the red metal roof, the brick front, windows, porch, and the garage door over the car. Tap once to get ready, again within 3 seconds to open or close; the door rolls up or down at the opener's real speed while it moves. Hold for its popup.
+- Lamps are drawn lamps (table or floor) whose shade glows when on. Tap to switch, hold for options.
+- The vacuum sits at its dock on a track and drives right as a clean goes on, by how far it is through an average run (area and time against its lifetime totals). Clean / Pause / Resume, Dock and Find under it.
+
+**Underneath**
+
+- `LayoutCard.Garage`, `Lamp` and `Vacuum` parse `custom:retro-garage-card`, `retro-lamp-card` and `retro-vacuum-card`; drawn in `ui/home/DeviceCards.kt`. The rules are pure functions (`garageOpenFraction`, `garageService`, `vacuumProgress`) with tests in `DeviceCardsTest`.
+
 ## 3.15: Cameras uncropped and turning with the phone; the TV in one card (2026-11-29)
 
 **What you will see**

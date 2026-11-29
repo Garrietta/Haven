@@ -100,6 +100,8 @@ private sealed class Cell {
     abstract val key: String
     data class Tile(val entity: HaEntity, val spec: LayoutCard.Tile? = null) : Cell() { override val key get() = entity.entityId }
     /** A place's air: its temperature and humidity in one card, as Haven draws readings. */
+    /** A lamp card: half a row, like a tile. */
+    data class Lamp(val card: LayoutCard.Lamp) : Cell() { override val key get() = "lamp:" + card.entity }
     data class Reading(val reading: com.garrietta.haven.data.ClimateReading) : Cell() { override val key get() = "reading:" + reading.key }
     data class Row(override val key: String, val card: LayoutCard, val entity: HaEntity) : Cell()
 }
@@ -149,6 +151,9 @@ private fun cellsOf(section: LayoutSection, states: Map<String, HaEntity>): List
             is LayoutCard.Camera -> states[card.entity]?.let { if (seen.add(it.entityId)) out += Cell.Row("camera:" + it.entityId, card, it) }
             is LayoutCard.Thermostat -> states[card.entity]?.let { if (seen.add(it.entityId)) out += Cell.Row("thermostat:" + it.entityId, card, it) }
             is LayoutCard.Weather -> states[card.entity]?.let { out += Cell.Row("weather:" + it.entityId, card, it) }
+            is LayoutCard.Garage -> states[card.entity]?.let { if (seen.add(it.entityId)) out += Cell.Row("garage:" + it.entityId, card, it) }
+            is LayoutCard.Vacuum -> states[card.entity]?.let { if (seen.add(it.entityId)) out += Cell.Row("vacuum:" + it.entityId, card, it) }
+            is LayoutCard.Lamp -> states[card.entity]?.let { if (seen.add(it.entityId)) out += Cell.Lamp(card) }
             is LayoutCard.Tv -> states[card.tv]?.let { tv ->
                 listOfNotNull(card.tv, card.source, card.player).forEach { seen += it }
                 out += Cell.Row("tv:" + card.tv, card, tv)
@@ -337,6 +342,7 @@ private fun LayoutSectionView(
                             onOpen = { (cell.reading.temperature ?: cell.reading.humidity)?.let { navigate(Screen.EntityDetail(it.entityId)) } },
                             modifier = Modifier.weight(1f),
                         )
+                        is Cell.Lamp -> LampCard(vm, cell.card, Modifier.weight(1f), r * columns + c)
                         is Cell.Row -> Unit
                     }
                 }
@@ -364,6 +370,8 @@ private fun RowCard(
         is LayoutCard.Camera -> CameraQuadrant(vm, e.entityId, Modifier.fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(Corner.lg))
         is LayoutCard.Weather -> com.garrietta.haven.ui.screens.WeatherCard(e, dark, onOpen = { navigate(Screen.EntityDetail(e.entityId)) })
         is LayoutCard.Tv -> TvCard(vm, card, navigate, index)
+        is LayoutCard.Garage -> GarageCard(vm, card, navigate, index)
+        is LayoutCard.Vacuum -> VacuumCard(vm, card, navigate, index)
         is LayoutCard.Tile ->
             if (isWideTile(e)) ThermostatTile(e, actions, Modifier.fillMaxWidth(), index)
             else Row(Modifier.height(IntrinsicSize.Min)) {
