@@ -96,12 +96,23 @@ fun CardSettingsSheet(vm: HavenViewModel, entityId: String, onDismiss: () -> Uni
     val iconKey = customIconKeyFor(custom.iconKeys, entityId, CARD_ICON_KEYS)
     val presetKey = custom.tilePresets[entityId]
     val automaticName = entity?.let { e -> custom.titles[entityId]?.let { e.friendlyName } ?: nameOf(e) }.orEmpty()
-    var title by remember { mutableStateOf(store.customTitles()[entityId] ?: automaticName) }
+    // A tile on a dashboard page is named and placed on the dashboard itself, so the change shows there too.
+    val layoutPath = vm.activeLayoutPage
+    val inLayout = vm.onLayoutPage(layoutPath, entityId)
+    val layoutName = vm.dashboardLayout.value?.names?.get(entityId)
+    val layoutTitle = layoutPath?.let { vm.dashboardLayout.value?.page(it)?.title }
+    var title by remember { mutableStateOf(store.customTitles()[entityId] ?: (if (inLayout) layoutName else null) ?: automaticName) }
     var shownOnHome by remember { mutableStateOf(entity?.let { com.garrietta.haven.data.isShownOnHome(it, store.homeLightOverrides()) } ?: true) }
     val keepTitle = {
         val trimmed = title.trim()
         val stored = if (trimmed.isEmpty() || trimmed == automaticName) null else trimmed
-        if (stored != store.customTitles()[entityId]) {
+        if (inLayout) {
+            if (stored != layoutName || store.customTitles()[entityId] != null) {
+                vm.renameInLayout(entityId, stored)
+                store.setCustomTitle(entityId, null)
+                vm.bumpCardCustom()
+            }
+        } else if (stored != store.customTitles()[entityId]) {
             store.setCustomTitle(entityId, stored)
             vm.bumpCardCustom()
         }
@@ -142,7 +153,22 @@ fun CardSettingsSheet(vm: HavenViewModel, entityId: String, onDismiss: () -> Uni
             )
 
             Spacer(Modifier.height(16.dp))
-            com.garrietta.haven.ui.components.MenuGroup {
+            if (inLayout && layoutPath != null) com.garrietta.haven.ui.components.MenuGroup {
+                com.garrietta.haven.ui.components.MenuRow(
+                    "tile-home", com.garrietta.haven.ui.theme.ExpressiveKind.SUNNY, Icons.Filled.Home, "On ${layoutTitle ?: "this page"}",
+                    "Switch off to take it off this page of the dashboard.",
+                    onClick = null,
+                    trailing = {
+                        androidx.compose.material3.Switch(checked = true, onCheckedChange = { on ->
+                            if (!on) {
+                                vm.removeFromLayout(layoutPath, entityId)
+                                onDismiss()
+                            }
+                        })
+                    },
+                    flat = true,
+                )
+            } else com.garrietta.haven.ui.components.MenuGroup {
                 com.garrietta.haven.ui.components.MenuRow(
                     "tile-home", com.garrietta.haven.ui.theme.ExpressiveKind.SUNNY, Icons.Filled.Home, "Show on Home",
                     if (shownOnHome) "Shown with the others of its kind" else "Hidden from Home. Settings, Hidden from Home brings it back.",

@@ -309,6 +309,7 @@ import com.garrietta.haven.data.frontDoorNotLiveLine
 
 private fun isTopLevel(screen: Screen): Boolean = when (screen) {
     Screen.Today, Screen.Security, Screen.Climate, Screen.Dashboards, Screen.Settings -> true
+    is Screen.LayoutTab -> true
     else -> false
 }
 
@@ -356,6 +357,8 @@ fun HavenApp(vm: HavenViewModel) {
         val backstack = remember {
             mutableStateListOf<Screen>(Screen.Today)
         }
+        // The bar is the layout dashboard's views when there is one (Settings last).
+        val navLayout by vm.dashboardLayout.collectAsState()
         // Feedback round 9, item 2 (ROOT CAUSE of Home losing its
         // scroll offset on detail return): the scaffold renders its
         // base page through TWO different parents — directly via
@@ -1311,7 +1314,7 @@ fun HavenApp(vm: HavenViewModel) {
                     // the user's bar (hideable Scenes/Energy, up to
                     // two pinned tabs); Settings submenus resolve
                     // to Settings for the active highlight below.
-                    val barItems = barItems()
+                    val barItems = barItems(navLayout)
                     // Stage E §9: the Home dot lights only for a real
                     // important alert (unlocked lock, open door/window,
                     // triggered alarm) — never a count, never for
@@ -1553,7 +1556,7 @@ fun HavenApp(vm: HavenViewModel) {
                         if (reduceMotionTop) {
                             EnterTransition.None togetherWith ExitTransition.None
                         } else {
-                            val barScreens = barItems().map { it.screen }
+                            val barScreens = barItems(navLayout).map { it.screen }
                             // Feedback round 17, item 6: NO fades.
                             // The old slide + fade let the outgoing
                             // and incoming pages show through each
@@ -1651,7 +1654,7 @@ fun HavenApp(vm: HavenViewModel) {
             // unmount it cleanly.
             key(LocalWideLayout.current) {
                 if (!LocalWideLayout.current && isTopLevel(current)) {
-                    val barItems = barItems()
+                    val barItems = barItems(navLayout)
                     val selectedIndex = selectedNavIndex(navActiveScreen(current), barItems)
                     // Stage E §9: same Home dot as the rail.
                     // Collected here so only the bar recomposes on
@@ -1991,10 +1994,17 @@ private fun ScreenContent(
     onColorStyle: (com.garrietta.haven.ui.theme.ColorStyle) -> Unit,
     onSignOut: () -> Unit,
 ) {
+    // With the layout dashboard, every tab is its view, drawn natively.
+    val layoutPath = com.garrietta.haven.ui.components.layoutPathOf(screen)
+    if (layoutPath != null && com.garrietta.haven.ui.home.hasLayoutPage(vm, layoutPath)) {
+        com.garrietta.haven.ui.home.LayoutPageScreen(vm, layoutPath, navigate)
+        return
+    }
     when (screen) {
         // Home (the 2026-11 redesign): the house at a glance, its status,
         // the cameras and its places, in ui/home/HavenHome.kt.
         Screen.Today -> com.garrietta.haven.ui.home.HavenHome(vm, navigate)
+        is Screen.LayoutTab -> com.garrietta.haven.ui.home.LayoutPageScreen(vm, screen.path, navigate)
         Screen.Dashboards -> DashboardsScreen(vm, navigate)
         Screen.Settings -> SettingsScreen(
             vm = vm,

@@ -1368,6 +1368,26 @@ class HaClient(
     /** The raw config of the dashboard Haven takes its layout from ([LAYOUT_DASHBOARD_PATH]), once fetched. */
     val layoutDashboard: StateFlow<JSONObject?> = _layoutDashboard.asStateFlow()
 
+    /**
+     * Saves an edit made in Haven to the layout dashboard. Shown at once;
+     * if Home Assistant refuses it, the dashboard as saved is fetched again
+     * so Haven never shows a layout that is not the dashboard's.
+     */
+    fun saveLayoutDashboard(config: JSONObject, onDone: (Boolean) -> Unit = {}) {
+        _layoutDashboard.value = config
+        sendCommand(ConfigCommands.LOVE_LACE_SAVE, build = {
+            it.put("url_path", LAYOUT_DASHBOARD_PATH)
+            it.put("config", config)
+        }, onResult = { msg ->
+            val ok = msg.optBoolean("success", false)
+            if (!ok) {
+                Log.w(TAG, "layout dashboard save refused: ${msg.optJSONObject("error")?.optString("message")}")
+                refreshLayoutDashboard()
+            }
+            onDone(ok)
+        })
+    }
+
     /** Fetches the layout dashboard; a refusal (no such dashboard) leaves what was held. */
     fun refreshLayoutDashboard() {
         sendCommand(ConfigCommands.LOVE_LACE_GET, build = { it.put("url_path", LAYOUT_DASHBOARD_PATH) }, onResult = { msg ->

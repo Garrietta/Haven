@@ -197,6 +197,69 @@ class DashboardLayoutTest {
     }
 
     @Test
+    fun aPageKnowsItsHeroAndASectionItsCards() {
+        val home = parseDashboardLayout(config).page(LAYOUT_HOME)!!
+        assertTrue(home.hero)
+        assertEquals(0, home.index)
+        val living = home.sections.first { it.title == "Living Room" }
+        assertEquals(1, living.index)
+        // The combined card is opened out into its tiles.
+        assertEquals(listOf(LayoutCard.Tile("light.lamp"), LayoutCard.Tile("media_player.tv"), LayoutCard.Tile("select.tv_source")), living.cards)
+        val security = home.sections.first { it.title == "Security" }
+        assertEquals(listOf(LayoutCard.Tile("cover.garage"), LayoutCard.Camera("camera.front_door")), security.cards)
+    }
+
+    private fun sectionEntities(c: JSONObject, view: Int, section: Int): List<String> {
+        val out = mutableListOf<String>()
+        fun walk(a: org.json.JSONArray) {
+            for (i in 0 until a.length()) {
+                val card = a.getJSONObject(i)
+                card.optString("entity").takeIf { it.isNotEmpty() }?.let { out += it }
+                card.optJSONArray("cards")?.let(::walk)
+            }
+        }
+        walk(c.getJSONArray("views").getJSONObject(view).getJSONArray("sections").getJSONObject(section).getJSONArray("cards"))
+        return out
+    }
+
+    @Test
+    fun aDropMovesTheCardInTheDashboard() {
+        // light.lamp dropped onto the TV (inside the combined card) takes its place there.
+        val moved = layoutMove(config, 0, 1, "light.lamp", "media_player.tv")
+        assertEquals(listOf("light.lamp", "media_player.tv", "select.tv_source"), sectionEntities(moved, 0, 1))
+        val back = layoutMove(config, 0, 1, "select.tv_source", "media_player.tv")
+        assertEquals(listOf("light.lamp", "select.tv_source", "media_player.tv"), sectionEntities(back, 0, 1))
+        // The original is untouched.
+        assertEquals(listOf("light.lamp", "media_player.tv", "select.tv_source"), sectionEntities(config, 0, 1))
+    }
+
+    @Test
+    fun aRenameNamesEveryCardForTheDevice() {
+        val named = parseDashboardLayout(layoutRename(config, "switch.heater", "Space heater"))
+        assertEquals("Space heater", named.names["switch.heater"])
+        assertNull(parseDashboardLayout(layoutRename(config, "light.lamp", null)).names["light.lamp"])
+    }
+
+    @Test
+    fun takingOffRemovesItsCardsAndEmptiedCards() {
+        val off = layoutRemove(config, 0, "camera.front_door")
+        assertEquals(listOf("cover.garage"), sectionEntities(off, 0, 3))
+        val updates = parseDashboardLayout(layoutRemove(config, 1, "update.a")).page(LAYOUT_HOUSE)!!
+        assertEquals(listOf("update.b"), updates.sections.single().entityIds)
+        // A combined card left with nothing is removed too.
+        val bare = layoutRemove(layoutRemove(config, 0, "media_player.tv"), 0, "select.tv_source")
+        assertEquals(listOf("light.lamp"), sectionEntities(bare, 0, 1))
+    }
+
+    @Test
+    fun addingPutsATileAtTheEndOfTheSection() {
+        val added = layoutAdd(config, 0, 3, "light.porch")
+        assertEquals(listOf("cover.garage", "camera.front_door", "light.porch"), sectionEntities(added, 0, 3))
+        val card = added.getJSONArray("views").getJSONObject(0).getJSONArray("sections").getJSONObject(3).getJSONArray("cards").let { it.getJSONObject(it.length() - 1) }
+        assertEquals("tile", card.getString("type"))
+    }
+
+    @Test
     fun badJsonIsNoLayout() {
         assertNull(parseDashboardLayout("not json"))
         assertNull(parseDashboardLayout(null as String?))

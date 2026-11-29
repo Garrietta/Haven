@@ -1,5 +1,27 @@
 # Haven Changelog
 
+## 3.9: Haven draws the Home Assistant dashboard, and edits it (2026-11-29)
+
+**What you will see**
+
+- The bar is the Retro Home dashboard's pages, in its order and with its icons: Home, Rooms, Climate, Security, House, Automations, then Settings. A page added to the dashboard becomes a tab.
+- Each page is that dashboard page drawn the Haven way: Home opens with Haven's header and status deck (the dashboard's clock-and-chips card), every section has its heading, and every card is Haven's version of it: tiles (2×1, or a whole row where the dashboard makes the card a whole row), the thermostat's panel, cameras two to a row, a place's temperature and humidity in one reading card, the weather.
+- Unfolded, and on any screen 600dp or wider, sections sit side by side as on the dashboard; three across from 1200dp.
+- Changes go both ways:
+  - hold a tile and drop it on another: it takes that place on the dashboard too;
+  - rename a tile in its options: the dashboard's card takes the name;
+  - switch off "On this page" in a tile's options: it comes off the dashboard's page;
+  - hold a section's heading: add any device to that section.
+  Anything changed in Home Assistant's dashboard editor shows in Haven at once.
+
+**Underneath**
+
+- `DashboardLayout.kt`: pages carry `icon`, `index` and `hero`; sections their `index` and `cards` (`LayoutCard`: `Tile`, `Camera`, `Thermostat`, `Weather`, `Reading`, `Filtered`, `Automations`; stacks and combined cards opened out). `layoutMove`, `layoutRename`, `layoutRemove` and `layoutAdd` edit a copy of the raw config; `HaClient.saveLayoutDashboard` shows the edit at once and saves it with `lovelace/config/save` (a refusal fetches the dashboard again).
+- `barItems(layout)` / `layoutBarItems`: one `NavItem` per view (`mdiIcon` maps the view's `mdi:` icon), Settings last. home, climate and security keep `Screen.Today` / `Climate` / `Security`; the rest are `Screen.LayoutTab(path)`. `ScreenContent` draws any of them with `LayoutPageScreen` when the dashboard has the view.
+- `LayoutPageScreen` (`ui/home/LayoutPage.kt`) reuses `DeviceTile`, `ThermostatTile`, `PlaceHeading`, `HomeHeader`, `StatusRow`, `CategorySheet`, `ThermostatControl`, `ReadingCard` and `WeatherCard`; `TileActions.onDrop` sends a drop to `vm.moveInLayout`. `CardSettingsSheet` writes names and removals to the dashboard for a tile on a dashboard page (`vm.activeLayoutPage`).
+- `CLAUDE.md` invariant 10 and `DESIGN.md` now describe the dashboard as the source of the pages. Tests: `DashboardLayoutTest` (edits, card tree), `LayoutBarTest`, `TileColumnsTest`; `RealHomeScreenshotTest` shoots the Rooms, House and Automations tabs.
+- versionCode 6.
+
 ## 3.8: 2×1 tiles; pages half as tall (2026-11-29)
 
 **What you will see**
