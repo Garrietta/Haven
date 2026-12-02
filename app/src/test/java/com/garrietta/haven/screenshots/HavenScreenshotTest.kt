@@ -427,6 +427,22 @@ class HavenScreenshotTest {
             tapText("Main Floor")
         }
 
+    /** A small Retro Home dashboard over the demo home: a hero, three sections, cameras on Home and Security. */
+    private fun withDashboard(dark: Boolean): HavenViewModel {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        com.garrietta.haven.data.SettingsStore(app).layoutDashboardJson = DEMO_DASHBOARD
+        val vm = viewModel(signedIn = true, dark = dark)
+        vm.client.restoreCachedStates(DemoHome.states + DemoHome.security, DemoHome.areas, DemoHome.entityAreas, DemoHome.securityDevices)
+        return vm
+    }
+
+    /** Home drawn from the dashboard: the status deck as pills, then the cameras as a tall accordion. */
+    @Test fun dashboard_home_folded_light() = shoot("dashboard_home_folded_light", FOLDED, withDashboard(dark = false))
+
+    @Test fun dashboard_home_folded_dark() = shoot("dashboard_home_folded_dark", FOLDED, withDashboard(dark = true))
+
+    @Test fun dashboard_home_unfolded_light() = shoot("dashboard_home_unfolded_light", UNFOLDED, withDashboard(dark = false))
+
     /** Home's Climate card opens the Climate page as a popup over Home, not the Climate tab. */
     @Test fun climate_popup_folded_light() =
         shoot("climate_popup_folded_light", FOLDED, withClimate(viewModel(signedIn = true, dark = false))) { tapCard("Climate") }
@@ -510,4 +526,39 @@ class HavenScreenshotTest {
          */
         const val UNFOLDED = "w840dp-h700dp-land-xhdpi"
     }
+
 }
+
+private const val DEMO_DASHBOARD = """
+{"views": [
+  {"path": "home", "title": "Home", "icon": "mdi:home", "type": "sections", "sections": [
+    {"type": "grid", "cards": [
+      {"type": "custom:retro-hero-card", "weather": "weather.home", "chips": [{"entity": "cover.garage_door"}]}
+    ]},
+    {"type": "grid", "cards": [
+      {"type": "custom:retro-label-card", "title": "Living Room"},
+      {"type": "tile", "entity": "light.living_room_lamp"},
+      {"type": "tile", "entity": "light.living_room_ceiling"},
+      {"type": "tile", "entity": "media_player.living_room_tv"}
+    ]},
+    {"type": "grid", "cards": [
+      {"type": "custom:retro-label-card", "title": "Front door"},
+      {"type": "picture-entity", "entity": "camera.front_door_live_view"},
+      {"type": "tile", "entity": "lock.side_door"}
+    ]},
+    {"type": "grid", "cards": [
+      {"type": "custom:retro-label-card", "title": "Kitchen"},
+      {"type": "tile", "entity": "light.kitchen_pendants"},
+      {"type": "tile", "entity": "switch.coffee_maker"}
+    ]}
+  ]},
+  {"path": "security", "title": "Security", "icon": "mdi:shield-home", "type": "sections", "sections": [
+    {"type": "grid", "cards": [
+      {"type": "custom:retro-label-card", "title": "Cameras"},
+      {"type": "picture-entity", "entity": "camera.tapo_2_live_view"},
+      {"type": "picture-entity", "entity": "camera.backyard"},
+      {"type": "picture-entity", "entity": "camera.front_door_live_view"}
+    ]}
+  ]}
+]}
+"""

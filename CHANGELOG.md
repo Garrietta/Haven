@@ -1,5 +1,18 @@
 # Haven Changelog
 
+## 3.17: Home's status as pills, the cameras up top (2026-12-02)
+
+**What you will see**
+
+- Home's status deck is a row of small pills at the top (Climate 67° inside, Security, Lights 2 on, Garage Closed…). Each opens what its card did.
+- Right under them, the cameras: one tall card in front with the next ones narrowing beside it; swipe to bring the next one forward. Folded the cards are tall; unfolded they are wide. The cameras of the Home and Security pages are all there, each once, and are not repeated further down Home.
+
+**Underneath**
+
+- `StatusPills` (`HavenHome.kt`) draws the hero's status in `LayoutHero`; `CameraAccordion` is a `HorizontalMultiBrowseCarousel` sized by `cameraAccordionSize` (tested), fed by `homeCameras` (Home's cameras, then Security's, unavailable ones left out; tested in `HomeCamerasTest`). Camera cells are skipped in the hero page's sections.
+- `HavenScreenshotTest` has a small demo Retro Home dashboard (`dashboard_home_*`).
+- versionCode 14.
+
 ## 3.16: The garage as the house, lamps that glow, the vacuum on a track (2026-11-29)
 
 **What you will see**

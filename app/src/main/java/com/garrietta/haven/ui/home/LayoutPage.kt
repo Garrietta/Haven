@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.garrietta.haven.ui.components.SectionTitle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -251,7 +252,7 @@ private fun LayoutHero(
     com.garrietta.haven.ui.screens.ConnectionLine(connection, states.isNotEmpty()) { vm.reconnectNow() }
     Spacer(Modifier.height(16.dp))
     Box(Modifier.padding(horizontal = 0.dp)) {
-        StatusRow(status) { card ->
+        StatusPills(status) { card ->
             when (card.kind) {
                 StatusKind.Climate -> navigate(Screen.ClimatePopup)
                 StatusKind.Security -> navigate(Screen.SecurityPopup)
@@ -262,6 +263,15 @@ private fun LayoutHero(
                 StatusKind.Page -> card.pagePath?.let { navigate(Screen.LayoutPagePopup(it)) }
             }
         }
+    }
+    // The cameras come right under the pills, as one tall accordion.
+    val layout by vm.dashboardLayout.collectAsState()
+    val cameras = remember(states, layout, page) { homeCameras(page, layout, states) }
+    if (cameras.isNotEmpty()) {
+        Spacer(Modifier.height(20.dp))
+        SectionTitle("Cameras", Modifier.padding(start = 4.dp))
+        Spacer(Modifier.height(8.dp))
+        CameraAccordion(vm, cameras)
     }
     sheet?.let { kind ->
         val card = status.firstOrNull { it.kind == kind }
@@ -284,7 +294,8 @@ private fun LayoutSectionView(
     perform: (HaEntity, com.garrietta.haven.data.HaAction) -> Unit,
     onAdd: () -> Unit,
 ) {
-    val cells = cellsOf(section, states)
+    // On the page with the hero, the cameras are in its accordion, not repeated in their sections.
+    val cells = cellsOf(section, states).filterNot { page.hero && it is Cell.Row && it.card is LayoutCard.Camera }
     // The heading carries the readings that are not drawn as a card of their own.
     val drawn = cells.filterIsInstance<Cell.Reading>().flatMap { listOfNotNull(it.reading.temperature?.entityId, it.reading.humidity?.entityId) }.toSet()
     val readings = section.visibleIds(states).mapNotNull(states::get).filter(::isHeadingReading).map { it.entityId }.filter { it !in drawn }
@@ -428,4 +439,14 @@ private fun AddToSectionSheet(vm: HavenViewModel, page: LayoutPage, section: Lay
             }
         }
     }
+}
+
+/**
+ * The cameras Home's accordion shows: those on the Home page, then those
+ * on the Security page, each once, leaving out any that are unavailable.
+ */
+internal fun homeCameras(home: LayoutPage, layout: com.garrietta.haven.data.DashboardLayout?, states: Map<String, HaEntity>): List<String> {
+    val security = layout?.pages?.firstOrNull { it.path == "security" }
+    val ids = com.garrietta.haven.data.layoutCameras(home, states) + (security?.let { com.garrietta.haven.data.layoutCameras(it, states) } ?: emptyList())
+    return ids.distinct().filter { id -> states[id]?.state.let { it != null && it != "unavailable" } }
 }

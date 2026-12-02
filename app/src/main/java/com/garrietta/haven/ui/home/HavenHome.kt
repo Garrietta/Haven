@@ -399,6 +399,51 @@ internal fun StatusRow(cards: List<StatusCard>, onCard: (StatusCard) -> Unit) {
     }
 }
 
+/**
+ * The status deck as small pills that stay at the top of Home: each
+ * card's badge, what it is about and how it is, in one line. A pill
+ * opens what its card opens.
+ */
+@Composable
+internal fun StatusPills(cards: List<StatusCard>, onCard: (StatusCard) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(cards, key = { statusCardKey(it) }) { card -> StatusPill(card) { onCard(card) } }
+    }
+}
+
+@Composable
+private fun StatusPill(card: StatusCard, onClick: () -> Unit) {
+    val isDark = isDarkBackdrop(MaterialTheme.colorScheme.background)
+    val colors = card.family.colors(isDark)
+    val container by animateColorAsState(colors.container, label = "statusPill")
+    val ink = colors.onContainer
+    val key = statusCardKey(card)
+    val shape = RoundedCornerShape(percent = 50)
+    Row(
+        Modifier
+            .height(48.dp)
+            .reportCardBounds(key)
+            .reportCardShape(key, shape)
+            .reportCardColor(key, container)
+            .clip(shape)
+            .background(container)
+            .clickable(onClickLabel = card.title, role = Role.Button, onClick = onClick)
+            .padding(start = 6.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(36.dp).clip(statusBadgeShape(card)).background(colors.accent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(statusIcon(card), contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(card.title, style = MaterialTheme.typography.labelMedium, color = ink.copy(alpha = 0.75f), maxLines = 1)
+        Spacer(Modifier.width(6.dp))
+        Text(card.value, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1)
+    }
+}
+
 @Composable
 internal fun StatusGrid(cards: List<StatusCard>, onCard: (StatusCard) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -472,6 +517,47 @@ private fun statusBadgeShape(card: StatusCard): androidx.compose.ui.graphics.Sha
 }
 
 // ---- Cameras ----
+
+/**
+ * The cameras as a tall accordion under Home's pills: the one in front
+ * large, the next ones narrowing beside it, each growing as it is swiped
+ * into front. Its height follows the width it has (portrait cards folded,
+ * landscape unfolded) so it never runs off a short screen.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CameraAccordion(vm: HavenViewModel, ids: List<String>, modifier: Modifier = Modifier) {
+    if (ids.isEmpty()) return
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+        val (itemWidth, height) = cameraAccordionSize(maxWidth.value)
+        val state = rememberCarouselState { ids.size }
+        HorizontalMultiBrowseCarousel(
+            state = state,
+            preferredItemWidth = itemWidth.dp,
+            itemSpacing = 8.dp,
+            modifier = Modifier.fillMaxWidth().height(height.dp),
+        ) { index ->
+            CameraQuadrant(
+                vm, ids[index], Modifier.fillMaxSize().maskClip(RoundedCornerShape(Corner.xl)),
+                visibleWindow = { carouselItemDrawInfo.maskRect },
+            )
+        }
+    }
+}
+
+/**
+ * The camera accordion's front card width and its height, in dp, for a
+ * row [widthDp] wide: on a phone's width a tall card (about 3:4) with room
+ * beside it for the next ones; from 600dp a wide one (about 4:3).
+ */
+internal fun cameraAccordionSize(widthDp: Float): Pair<Float, Float> =
+    if (widthDp < 600f) {
+        val item = (widthDp * 0.66f).coerceIn(200f, 300f)
+        item to (item * 4f / 3f).coerceAtMost(380f)
+    } else {
+        val item = (widthDp * 0.54f).coerceIn(320f, 560f)
+        item to (item * 0.72f).coerceAtMost(400f)
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

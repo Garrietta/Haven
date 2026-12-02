@@ -54,6 +54,12 @@ class RealHomeScreenshotTest {
 
     private val dir = File("build/real-home")
 
+    /** A snapshot with the layout dashboard too: the dashboard's own tabs need it, and skip without it. */
+    private fun realDashboardHome(dark: Boolean): HavenViewModel {
+        assumeTrue("no dashboard.json in the real-home snapshot", File(dir, "dashboard.json").isFile)
+        return realHome(dark)
+    }
+
     private fun realHome(dark: Boolean, style: String = "haven"): HavenViewModel {
         assumeTrue("no real-home snapshot", File(dir, "states.json").isFile && File(dir, "registry.json").isFile)
         val states = JSONArray(File(dir, "states.json").readText()).let { array ->
@@ -131,14 +137,14 @@ class RealHomeScreenshotTest {
 
     @Test fun real_automations_popup() = shootPage("real_automations_popup", "automations")
 
-    @Test fun real_rooms_tab() = shoot("real_rooms_tab", TALL, realHome(dark = false)) { tapTab("Rooms") }
+    @Test fun real_rooms_tab() = shoot("real_rooms_tab", TALL, realDashboardHome(dark = false)) { tapTab("Rooms") }
 
-    @Test fun real_house_tab() = shoot("real_house_tab", TALL, realHome(dark = false)) { tapTab("House") }
+    @Test fun real_house_tab() = shoot("real_house_tab", TALL, realDashboardHome(dark = false)) { tapTab("House") }
 
-    @Test fun real_autos_tab() = shoot("real_autos_tab", TALL, realHome(dark = false)) { tapTab("Automations") }
+    @Test fun real_autos_tab() = shoot("real_autos_tab", TALL, realDashboardHome(dark = false)) { tapTab("Automations") }
 
     /** A finger (not an accessibility click) on Source's dropdown on its tile: the list opens; the tile's popup does not. */
-    @Test fun real_source_dropdown() = shoot("real_source_dropdown", TALL, realHome(dark = false)) {
+    @Test fun real_source_dropdown() = shoot("real_source_dropdown", TALL, realDashboardHome(dark = false)) {
         compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.DropdownList))
             .onFirst().performTouchInput { click() }
         compose.mainClock.advanceTimeBy(600)
